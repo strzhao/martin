@@ -22,6 +22,10 @@
 - 锻炼用 `get_workouts`：`start_date` / `end_date`，左闭右开。
 - 晚班要看**今天**的负荷：今天还没过完，日汇总里没有今天。改用 `get_timeseries` 取今天这段（`exercise_time`、`steps` 量小，够用），锻炼看 `get_workouts`。
 
+## 锻炼类型码
+
+`workouts.workout_type` 是 Apple `HKWorkoutActivityType` 的十进制码（iOS SDK 头文件核对过）：37 跑步 · 52 步行 · 13 骑行 · 46 游泳 · 50 传统力量（器械、自由重量）· 20 功能性力量（哑铃、自重）· 16 椭圆机 · 35 划船机 · 11 综合训练 · 63 HIIT · 57 瑜伽 · 62 柔韧 · 59 核心 · 24 徒步 · 3000 其他。手表常把跑步机快走、慢跑混记成步行或跑步，类型码只当线索，他练了什么以他说的为准。
+
 ## 日界陷阱
 
 - 按天的三个工具（`get_daily_summary`、`get_workouts`、`get_sleep_summary`）切的是 **UTC 日**，不是本地日：`start_date="2026-11-23"`、`end_date="2026-11-24"` 查的是 UTC 的 11-23。起止同一天返回空。
@@ -31,3 +35,15 @@
 ## 指标码
 
 采集端会增减指标，以 `list_synced_metrics` 的实时结果为准。睡眠是会话不是样本，不在 `get_timeseries` 里。
+
+## 直查 receiver SQLite（MCP 工具覆盖不到时）
+
+MCP 工具答不了的细粒度问题（各 stage 分段时长、断流窗口样本核对、sync 历史班次）直接读库：
+
+```bash
+sqlite3 "/Users/stringzhao/Library/Application Support/SomaReceiver/health.sqlite" "..."
+```
+
+- **先 `PRAGMA table_info(<表>)` 再写查询**——列名是 snake_case 且与 HealthKit 术语不同（样本时间列是 `start_time`/`end_time`，存 UTC ISO 文本；不是 startDate/epoch 毫秒），凭直觉写列名必撞 parse error。
+- 关键表：`samples`（type_code/start_time/end_time/value）；`sleep_sessions` + `sleep_stage_intervals`（按 `sleep_session_id` join，stage∈core/deep/rem/awake，时长 = `(julianday(end_time)-julianday(start_time))*1440` 分钟）；`workouts`；`sync_runs`（断流排查看最后 succeeded 行的时间与批大小）。
+- 分段质量判定要近 5-7 晚同窗口对照：deep 集中在入睡后 1-2 小时，晚睡夜的首段可能落在数据窗口边界外——单夜异常低先对照再定调，勿直接报警。

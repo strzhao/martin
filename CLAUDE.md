@@ -332,11 +332,13 @@ python scripts/transcribe.py audio.m4a --language en
 
 点评等真机自动化遇到验证码、要让 AI 自己过码时，**先读 [`scripts/captcha-ab/REPORT.md`](scripts/captcha-ab/REPORT.md)**——真机 A/B 实测结论：分型路由（滑块→本地 CV 白描边检测 13ms/1px；图形文字与点选→VLM 且定位必须用 bbox_2d 0-1000 原生 grounding 格式，绝对像素坐标有系统性偏移；ddddocr 经典模型对现代彩字验证码失效但 det 检测框可用）；含可复跑 harness（鸿蒙原生出题 app `harmony-space/apps/captchaab/` + 种子镜像 oracle + `scripts/captcha-ab/ab_eval.py` 五子命令）。已知上限：鸿蒙 swipe 只有人手直线（轨迹仿真无通道）。
 
-## Soma 健康数据管道（Apple Watch → 本机 receiver → 恢复教练，2026-11-16 立项；2026-11-24 教练改自动班次）
+## Soma 精力教练（Apple Watch → 本机 receiver → hermes 教练，2026-11-16 立项；2026-11-24 改自动班次；2026-12-08 由「恢复教练」改为精力教练）
 
-- **改教练行为**（判读方式、说话口径、班次步骤）→ 改 `skills/recovery-coach/SKILL.md`（真源），部署副本在 `~/.hermes/skills/domain/recovery-coach/`——改完 `cp -R` 过去再用 `/usr/bin/diff -r` 自证。**改恢复计划**（阶段/红线/就寝目标）只改 `~/workspace/recovery-coach/PLAN.md`。
-- **形态**：1 个 hermes cron「恢复教练班次」（每日 10:07 / 21:07，周日晨拍带周报）+ 1 skill + 数据目录 `~/workspace/recovery-coach/`。判断全部由 LLM 做；绿灯 `[SILENT]`，异常才推微信（本文件「hermes 外发消息规范」同款纪律）。
-- **数据**：真源 = receiver SQLite，教练经 MCP 服务器 `health-bridge` 只读直查，**不走账本**。`~/workspace/recovery-coach/ledger/YYYY-MM-DD.json` 只存用户主观项（`energy` / `note`），除这两个键外不要写账本；`coach-memory.md` 是教练跨次记忆；判读产物经 `POST /v1/insights` 落到 `insights/latest.json` 给 Soma App 回显。`deploy/export_ledger.py` 日键导出已退役。
+- **改教练行为**（能力边界、说话口径、给它的材料）→ 改 `skills/recovery-coach/SKILL.md`（真源，一页），部署副本在 `~/.hermes/skills/domain/recovery-coach/`——改完 `cp -R` 过去再用 `/usr/bin/diff -r` 自证。AI First：skill 只交代「他是谁、成绩单、材料在哪、数据在哪、能做什么」，不写规则清单。
+- **改关于他的事实**（目标、痛点、约束、喜好）→ 只改 `~/workspace/recovery-coach/PROFILE.md`（他的原话，教练在对话中维护）。领域证据在 skill 的 `references/energy-science.md`（结论 + 证据强度 + PMID，当阅读材料），每条都要有能核对的出处。
+- **形态**：1 个 hermes cron「精力教练班次」（每日 10:07 / 21:07）+ 1 skill + 数据目录 `~/workspace/recovery-coach/`。判断全部由 LLM 做；不想打扰时回复 `[SILENT]`（本文件「hermes 外发消息规范」同款纪律），来问精力分是约定的每日动作。
+- **成绩单**：分时段精力分（早 / 白 / 晚，各 1–5），记在 `~/workspace/recovery-coach/ledger/<日期>.json`（`date` / `energy{morning,day,evening}` / `note`）；2026-11 的单日总分文件是历史。
+- **数据**：真源 = receiver SQLite，教练经 MCP 服务器 `health-bridge` 只读直查（取数速查、SQLite 直查、锻炼类型码见 skill 的 `references/data-tools.md`）。`coach-memory.md` 是教练跨次记忆；判读产物经 `POST /v1/insights` 落到 `insights/latest.json` 给 Soma App 回显（格式见 `references/insights-format.md`）。同步排障不归教练（另有 freshness 监控）。旧 PLAN.md / REPORT-FRAMEWORK.md / 旧记忆归档在 `~/workspace/recovery-coach/archive/20261208-pre-energy/`。
 - **动发送端 / 接收端**（RN 发送端、HealthKit、batch.v1 协议、部署监控）→ 看 harmony-space `services/soma-receiver/README.md`（vendor 来源/剪枝/部署真源）与其 `deploy/README.md`（新鲜度监控 + .local 寻址）。
 
 ## 色彩体系（stringzhao-life）
