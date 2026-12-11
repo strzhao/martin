@@ -1,6 +1,6 @@
 ---
 name: oss-publish-preflight
-description: 开源运营对外发布物 pre-flight 审视官。任何要从 strzhao 名下仓库/账号对外发布的动作（dev.to 文章、README/LICENSE/topics 推送、release notes、issue/PR 公开评论、awesome list 收录 PR、社交内容）落地前，先用这个 agent 审视：AI slop 红线、事实断言可验证性、渠道规则符合度、L2/L3 边界。只输出审视报告，不落地、不发布、不评论。
+description: "开源对外发布 pre-flight 审视官，输出审视报告"
 tools: Read, Grep, Glob, Bash
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: verify-changes
-description: 发布前红队验收——并行 subagent 核查本次改动的代码正确性、公开技术断言的事实准确性、引用完整性。用于 push / 发评论 / 提 PR / 关 issue 前的最后关卡。
+description: "claude -p 客观验证当前改动（普适）"
 argument-hint: [验证目标描述；缺省=自动检测本次会话的全部改动与产出]
 disable-model-invocation: true
 allowed-tools: Agent

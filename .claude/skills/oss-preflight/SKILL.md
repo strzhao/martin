@@ -1,6 +1,6 @@
 ---
 name: oss-preflight
-description: 开源运营对外发布物落地前的快速审视入口——把即将发布的文章/README 推送/release notes/issue 评论/awesome PR/社交内容交给 oss-publish-preflight agent 做 slop 红线、事实断言、渠道规则、L2/L3 边界审视。任何从 strzhao 名下账号对外发布前的第一关。
+description: "开源对外发布 pre-flight 审视（AI slop/事实核查）"
 argument-hint: [要审视的发布草稿/变更描述/文件路径；缺省=从当前会话上下文提取]
 disable-model-invocation: true
 allowed-tools: Agent

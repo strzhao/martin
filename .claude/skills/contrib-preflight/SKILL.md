@@ -1,6 +1,6 @@
 ---
 name: contrib-preflight
-description: 上游 hermes 贡献落地前的快速审视入口——把当前要做的 issue/PR/salvage/重要评论交给 hermes-contrib-strategist agent 做形态选择、锚定、查重、scope、合入风险审视。往 NousResearch/hermes-agent 动手前的第一关。
+description: "hermes-agent 上游贡献 pre-flight 审视（只审视不落地）"
 argument-hint: [要审视的贡献想法/草稿/问题描述；缺省=从当前会话上下文提取]
 disable-model-invocation: true
 allowed-tools: Agent
