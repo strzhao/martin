@@ -30,4 +30,10 @@ fi
 if [[ "${STUB_PGREP_DOWN:-}" == "1" ]]; then
   exit 1
 fi
+# PIDS 旋钮（t_6f4b9f14 死锁自愈分支专用）：逗号分隔 PID 列表 → 逐行输出（模拟存活持有者进程面）；
+# 未设 = 零输出（gateway_up 探测语义零变化）。不写 probe.log 第二条（同进程多次调用会混计数）。
+if [[ -n "${STUB_PGREP_PIDS:-}" ]]; then
+  printf '%s\n' "${STUB_PGREP_PIDS//,/ }"
+  exit 0
+fi
 exit 0

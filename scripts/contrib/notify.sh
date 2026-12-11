@@ -42,7 +42,7 @@
 #
 # 用法:
 #   notify.sh event <class> --key K --summary S [--channel C]   # 渠道缺省按 class 域映射（contrib/flashcards）
-#   notify.sh flush                                             # 分渠聚合推送（每域至多一条）
+#   notify.sh flush                                             # 分渠聚合推送（每域至多一条）；rc7=锁等待超时（事件已登记，死锁自愈见 acquire_lock）
 #   notify.sh resolve --key K --summary S [--cluster C]         # 闭环：标记 resolved + ✅ 收尾卡
 #   notify.sh approve <id> | approve --all
 #   notify.sh receipt <id> --summary S
@@ -130,11 +130,41 @@ log() { echo "[$(date '+%F %T')] notify: $*" >> "$CONTRIB/logs/notify.log"; }
 # 孪生闸门（occ_all_stalled）的 gh stderr 落点，与 execute.sh 的 $LOG 同角色（卡 t_b8ef4f58）
 LOG="$CONTRIB/logs/notify.log"
 
+# acquire_lock — flush/approve 共用（send-digest 走 _digest_lock 显式失败语义，见 :356 旁注释）。
+# 超时不再静默 exit 0（t_6f4b9f14 事故沉淀：18/19/20 三班 flush 假成功，通知断更 3.5h 无人可见）：
+#   改为登记 pipeline-failure 事件（cmd_event 只 jq 账本、零拿锁 ⇒ 无递归拿锁风险）+ exit 7。
+#   事件类 pipeline-failure ∈ ALWAYS_PUSH ⇒ 下轮 flush（自愈成功后）机械直推模板卡，判断层失效也可见。
+#   消费方语义：cmd_flush/cmd_approve rc≠0 调用方均容错（收班契约不中断）；contrib-flush.sh harness
+#   捕获 rc 落日志 + prompt 注入「flush rc=N（告警保留待下轮重试）」行，cron job 定义零改动。
+# 死锁自愈（缺陷 2）：锁龄 > NOTIFY_LOCK_STALE_SECS（默认 600s ≫ 30s 等待窗）且 pgrep 无活跃
+#   notify.sh 进程（排除自身与直接父进程——等待者自身/调用 shell 都会命令行匹配）⇒ 拆锁重试一次。
+#   双证据防误拆活锁；只信 mtime+进程面，不做时间单证据强拆。持有者检测用 pgrep 进程面而非 lsof：
+#   mkdir 锁的持有者不 open/cd 锁目录，lsof 对其结构性不可见（2026-12-11 当班实查实证）。
+# 测试时序 seam：NOTIFY_LOCK_WAIT_INTERVAL（默认 1s；沙箱测试设 0.05 加速 30 次等待循环——
+#   与 _digest_lock 的 DIGEST_LOCK_TIMEOUT seam 对称）。生产零设置零行为变化。
 acquire_lock() {
   local i=0
   until mkdir "$LOCK" 2>/dev/null; do
-    i=$((i+1)); (( i > 30 )) && { log "锁等待超时，放弃本轮"; exit 0; }
-    sleep 1
+    # ── 死锁自愈：仅等待 10s 后、锁龄超 TTL 且无活跃持有者时尝试一次 ──
+    if (( i == 10 )); then
+      local lock_age=-1 holders=""
+      lock_age=$(( $(now_epoch) - $(stat -f %m "$LOCK" 2>/dev/null || echo 0) ))
+      # pgrep 纯 PID 输出 + 整行精确匹配排除自身/直接父进程（等待者与调用方命令行必含 notify.sh）；
+      # 兄弟真实持有者 = 不同 PID ⇒ 计入 holders，不拆（防误拆活锁）
+      holders="$(pgrep -f 'notify\.sh' 2>/dev/null | grep -vx -e "$$" -e "${PPID:-}" | grep -c . || true)"
+      if (( lock_age > ${NOTIFY_LOCK_STALE_SECS:-600} )) && [[ "$holders" == "0" ]]; then
+        log "死锁自愈：锁龄 ${lock_age}s 且无活跃 notify 进程，拆陈旧锁 $LOCK 后重试"
+        rmdir "$LOCK" 2>/dev/null && continue
+      fi
+    fi
+    i=$((i+1))
+    if (( i > 30 )); then
+      log "锁等待超时，登记 pipeline-failure 后 rc=7 退出（原静默 exit 0 已废：t_6f4b9f14）"
+      "$SELF_BIN" event pipeline-failure --key "$(date +%F)-notify-lock-timeout" \
+        --summary "notify.sh ${cmd:-flush} 锁等待超时（$LOCK 持有者异常死亡后未释放），本轮 flush/approve 未执行、告警保留待下轮；如持续出现请人工检查残留锁目录" || true
+      exit 7
+    fi
+    sleep "${NOTIFY_LOCK_WAIT_INTERVAL:-1}"
   done
   trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 }
