@@ -39,6 +39,13 @@
 #      window semantics (§5): a prose mention only yields a SKIP row, never a wake.
 #   4. Candidates = status in ('scheduled','blocked'). Cards already re-gated (ready/running/
 #      done/archived) are excluded by the read itself, so a wake can never repeat for one card.
+#   4b. Crash-storm backpressure (2026-11-15): a due card already woken TODAY whose every run
+#       since that wake died (crashed/failed/released) and whose newest dead run ended <2h ago
+#       is suppressed — under the "execution unknown" gateway-owner outage every re-wake is a
+#       guaranteed crash (161 crashed runs, 11-14T21:05..11-15T07:09, 16 cards x 8 hourly
+#       ticks), so the wake loop only feeds the storm. The 2h freshness clause makes the
+#       suppression self-healing: once crashes stop (gateway repaired) the next tick re-wakes
+#       the card and the window still gets its run the same day.
 #   5. Due date per card = MAX over that card's body∪comment windows that pass the YYYY-MM-DD
 #      shape guard (domain-agnostic: whichever domain carries the newest lawful window wins —
 #      t_13e68067 carries 2026-11-19 in its body and 2026-11-13 in a comment; max must keep
@@ -143,7 +150,37 @@ with w as (
   where t.status in ('scheduled','blocked') and c.body like '%watch-due:%'
 ),
 v as (
-  select id, due from w where due glob '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+  select w.id as id, w.due as due from w
+  where w.due glob '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+    and not exists (
+      -- crash-storm backpressure (2026-11-15, execution-unknown family, t_b617fc95
+      -- events + 161 crashed runs 11-14T21:05..11-15T07:09): a card already woken TODAY
+      -- whose every run since that wake died (crashed/failed/released) AND whose newest
+      -- dead run ended <2h ago is suppressed. The gateway owner refuses every worker at
+      -- admission (kanban execution unknown), so a re-wake is a guaranteed crash that
+      -- burns the dispatcher budget and re-parks the card for the next tick to loop on
+      -- (16 cards x 8 ticks overnight). Freshness clause = self-healing: once crashes stop
+      -- for 2h (gateway repaired), suppression lifts and the missed window still gets its
+      -- run the same day. 'localtime' matches the shell date +%F TODAY on this host; a
+      -- card with no unblocked event ever never matches and wakes as before.
+      select 1 from task_events e
+      where e.task_id = w.id and e.kind = 'unblocked'
+        and date(e.created_at,'unixepoch','localtime') = date('now','localtime')
+        and not exists (
+          select 1 from task_runs r
+          where r.task_id = e.task_id
+            and r.status not in ('crashed','failed','released')
+            and r.started_at >= e.created_at
+        )
+        and exists (
+          select 1 from task_runs r3
+          where r3.task_id = e.task_id
+            and r3.status in ('crashed','failed','released')
+            and r3.started_at >= e.created_at
+            and r3.ended_at is not null
+            and cast(strftime('%s','now') as integer) - r3.ended_at < 7200
+        )
+    )
 ),
 x as (
   select id, due from w where due not glob '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'

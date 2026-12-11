@@ -8,6 +8,12 @@
 #   ② rq.sh list 活跃项（awaiting-approval/approved/pending）
 #   ③ contrib 板 triage/ready 列非空（operator 收件箱；patrol unblock 后的到期 watch 也落 ready，同被此条覆盖）
 #   ④ [watch] 卡到期（list 行内 due YYYY-MM-DD ≤ 今天；patrol 之外的冗余第三道）
+#   ⑤ 上游新件窗口（2026-11-18 19:00 班 [fix]：12:02 班被 no_change 抑制，#157202-#157366 165 件盲 9h——
+#      ①-④ 全是内部待办传感器、上游窗零覆盖；gh search items[0].number > sentry/gh-latest-seen 即触发；
+#      班次 worker 消化窗口后用 `shift-gate.sh advance-gh <N>` 拨游标（sentry-monitor 同款拨号面）
+#   ⑥ 盲卡传感器（2026-11-19 [fix]，t_2183ea24 盲 7 天）：停放 [watch] 卡携 watch-due token 但零
+#      合法窗（建卡 worker 漏落真机器行/只落协议散文模板）⇒ 巡检器永不能唤醒的死卡。只报数不唤醒，
+#      班次补真机器行；读失败 fail-open 静默
 # stall 兜底：同一 run 理由连续 GATE_STALL_TICKS 次评估不变 → 追加 -stall 后缀强制唤醒一次
 #   （输出串变化 → hash 变化 → 必唤醒；防 operator 跑过但没清掉状态时永久静默）。
 # 回退：`hermes cron edit 3e5c6e23e260 --monitor-script ""` 即回纯计划班次（上线时已演练一次）。
@@ -19,6 +25,19 @@ CONTRIB="$MARTIN/contrib-data"
 GATE_STATE="$CONTRIB/sentry/gate_state.json"
 STALL_TICKS=${GATE_STALL_TICKS:-3}
 mkdir -p "$CONTRIB/sentry"
+
+# advance-gh <N>：班次 worker 消化窗口后拨上游游标（sentry-monitor 拨号面同款语义）。
+# 分派在最前：拨号路径不跑传感器面（零 gh 调用、零状态写入）。
+if [[ "${1:-}" == "advance-gh" ]]; then
+  N="${2:-}"
+  if [[ ! "$N" =~ ^[0-9]+$ ]]; then
+    echo "usage: shift-gate.sh advance-gh <issue-number>" >&2
+    exit 2
+  fi
+  echo "$N" > "$CONTRIB/sentry/gh-latest-seen"
+  echo "gh-latest-seen=$N"
+  exit 0
+fi
 
 run_reason=""
 
@@ -62,7 +81,13 @@ fi
 # ③④ 看板（triage/ready 列 + 到期 due）
 if [[ -z "$run_reason" ]]; then
   KB=$(env -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_API_KEY -u ANTHROPIC_BASE_URL hermes kanban --board contrib list 2>/dev/null || true)
-  TRI=$(printf '%s\n' "$KB" | grep -cE ' t_[0-9a-f]{8,}  (triage|ready) ' || true)
+  # s434 2026-12-07 [fix]：gate③ 只认 contrib 域车道（contrib/contrib-operator/contrib-watch）——
+  # life 域点评串行卡常驻本板 ready 列（福宴卡 t_6ac7d306 在 contrib 板 run 9955 跑完的先例：
+  # 外域卡由其自身调度消化，无需 operator 唤醒），无 assignee 过滤时每次空班误唤 operator
+  # （本班实证：board_triage_ready=1 全由 life 卡 t_24acbed4 贡献，守卫空班误唤一轮）。
+  # gate④ 的 due 扫描保持不过滤 assignee——contrib 域 watch 卡 assignee 可为任意车道
+  # （t_df3e1d24/t_6419011b = default 实例，过滤会造 due 盲区）。
+  TRI=$(printf '%s\n' "$KB" | LC_ALL=C grep -cE ' t_[0-9a-f]{8,}  (triage|ready) +contrib(-operator|-watch)? ' || true)
   if (( TRI > 0 )); then
     run_reason="run: board_triage_ready=${TRI}"
   else
@@ -72,6 +97,68 @@ if [[ -z "$run_reason" ]]; then
     # 恒触发 watch_due 假唤醒；live = scheduled/blocked/ready/running）
     DUE=$(printf '%s\n' "$KB" | LC_ALL=C grep -E 't_[0-9a-f]+  (scheduled|blocked|ready|running) ' | LC_ALL=C grep -oE 'due 20[0-9]{2}-[0-9]{2}-[0-9]{2}' | LC_ALL=C cut -d' ' -f2 | sort | while read -r d; do d_n=${d//-/}; t_n=${TODAY//-/}; (( d_n <= t_n )) && { echo "$d"; break; }; done)
     if [[ -n "$DUE" ]]; then run_reason="run: watch_due=${DUE}"; fi
+  fi
+fi
+
+# ⑤ 上游新件窗口（[fix] t_f4fc6765，2026-11-18 19:00 班：12:02 班 no_change 抑制 165 件窗 9h）
+if [[ -z "$run_reason" ]]; then
+  # 11-21 s295 班实证：`is:issue is:pr` 组合限定词在 GitHub search 里只返 PR（113 条 issue 全被
+  # 漏掉，窗 158196..158457 issue 轨盲 26h）——bare repo 查询才是混合前沿（issue+PR 按创建序混排）。
+  GH_LATEST=$("${GH_BIN:-gh}" api -X GET search/issues -f "q=repo:NousResearch/hermes-agent" -f sort=created -f order=desc -f per_page=1 --jq '.items[0].number' 2>/dev/null || true)
+  CURSOR_FILE="$CONTRIB/sentry/gh-latest-seen"
+  if [[ "$GH_LATEST" =~ ^[0-9]+$ ]]; then
+    SEEN=$(cat "$CURSOR_FILE" 2>/dev/null || true)
+    [[ "$SEEN" =~ ^[0-9]+$ ]] || SEEN=0
+    if (( GH_LATEST > SEEN )); then
+      run_reason="run: gh_new_window=${GH_LATEST} vs seen=${SEEN} 上游有未分诊新件窗"
+    fi
+  fi
+fi
+
+# ⑥ 盲卡传感器（2026-11-19 [fix]，t_2183ea24 盲 7 天实证）：停放的 [watch] 卡携带 watch-due
+#    token 但零合法 YYYY-MM-DD 窗（典型 = 建卡 worker 只把「写机器行」写进收官协议散文——
+#    模板行 Y=0x59 被形状守卫拒判）⇒ 无唤醒契约、永不被巡检器唤醒。读面与 watch-due-patrol
+#    READ_SQL 同款双域口径；只报数不唤醒（补真机器行动作归班次 agent）；读失败 fail-open 静默。
+if [[ -z "$run_reason" ]]; then
+  BLIND=$(python3 - <<'PYEOF'
+import sqlite3, os
+home = os.path.expanduser("~")
+dbs = [os.path.join(home, ".hermes", "kanban", "boards", "contrib", "kanban.db"),
+       os.path.join(home, ".hermes", "kanban.db")]
+blind = set()
+for db in dbs:
+    if not os.path.exists(db) or os.path.getsize(db) == 0:
+        continue
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=rw", uri=True)
+        con.execute("PRAGMA query_only=ON")
+        rows = con.execute("""
+          with w as (
+            select t.id as id,
+                   substr(trim(replace(t.body,char(13),'')), instr(trim(replace(t.body,char(13),'')),'watch-due:')+11, 10) as due
+            from tasks t
+            where t.status in ('scheduled','blocked') and t.body like '%watch-due:%'
+            union all
+            select c.task_id as id,
+                   substr(trim(replace(c.body,char(13),'')), instr(trim(replace(c.body,char(13),'')),'watch-due:')+11, 10) as due
+            from task_comments c join tasks t on t.id = c.task_id
+            where t.status in ('scheduled','blocked') and c.body like '%watch-due:%'
+          )
+          select id, max(case when due glob '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' then due end)
+          from w group by id
+        """).fetchall()
+        con.close()
+        for id_, valid in rows:
+            if valid is None:
+                blind.add(id_)
+    except Exception:
+        pass
+print(len(blind))
+PYEOF
+) 2>/dev/null || BLIND=0
+  [[ "$BLIND" =~ ^[0-9]+$ ]] || BLIND=0
+  if (( BLIND > 0 )); then
+    run_reason="run: watch_blind_parked=${BLIND} 停放卡携 watch-due token 但零合法窗——班次补真机器行"
   fi
 fi
 
@@ -97,5 +184,6 @@ elif [[ -n "$STATE_OUT" && "$OUT" == "$STATE_OUT" ]]; then
 else
   python3 -c "import json;json.dump({'n':1,'out':'''$OUT'''},open('$GATE_STATE','w'))" 2>/dev/null
 fi
+
 echo "$OUT"
 exit 0

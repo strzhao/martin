@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
-# contrib 岗哨 monitor v2（2026-11-06 批量化改造）——只报事实 + 批量阈值 + 最长延迟保证。
+# contrib 岗哨 monitor v3（2026-12-07 盲区修复）——只报事实 + 批量阈值 + 最长延迟保证。
 # 解释器注（2026-11-06 21:1x 班实证）：cron 框架对 .sh 硬编码 bash（cron/scheduler_script.py
 # `_script_argv`：.sh/.bash → bash，shebang 刻意不认），本脚本必须保持 bash 兼容——
 # 禁 zsh-only 语法（print builtin 等），行尾续行只允许单反斜杠。
+# v3 修复注（2026-12-07 07:0x 班实证）：v2 分页走 search/issues 窗口查询——GitHub search
+# 索引对「新创建」面存在回填滞后带（实测：created:>= 宽窗漏 40/43 辆、同型查询吐缓存、
+# max-number 探针也滞后），且 is:issue 过滤叠加索引滞后时游标前的段可整带漏辆。
+# 感知来源换 repo issues LIST 端点（权威、实时、不走 search 索引）：客户端过滤
+# pull_request 键保 issue-only 契约不变；REACHED 判定按未过滤页最老编号算
+# （防整页全 PR 时误判到达），PAIRS 仍只落 issue 行，下游 python 契约不变。
 # 背景：farm 生态新 issue 接近恒在（实测 ~29 条/天），v1 每有新 issue 即唤醒一次 agent（每次 ~152K input）。
 # v2 语义：新 issue 数 < BATCH 且最老一条等待 < MAX_AGE_MIN 分钟 → 输出恒定 "none"
 #         （框架 cron/monitor.py 对 monitor 输出做 hash，不变 → 静默抑制 agent，零 LLM 成本）；
@@ -19,9 +25,9 @@ MAX_AGE_MIN=${SENTRY_MAX_AGE_MIN:-120}
 STALL_MIN=${SENTRY_STALL_MIN:-240}
 mkdir -p "$CONTRIB/sentry"
 
-# 首启只定位不回灌
+# 首启只定位不回灌（v3：LIST 端点；init 语义=从当下起算，含 PR 编号更不易漏）
 if [[ ! -f "$CURSOR" ]]; then
-  LAST=$(gh api -X GET search/issues -f "q=repo:NousResearch/hermes-agent is:issue is:open" -f sort=created -f order=desc -f per_page=1 --jq '.items[0].number' 2>/dev/null)
+  LAST=$(gh api -X GET "repos/NousResearch/hermes-agent/issues?state=open&sort=created&direction=desc&per_page=1" --jq '.[0].number' 2>/dev/null)
   [[ -z "$LAST" ]] && exit 1
   echo "{\"last_issue\":$LAST}" > "$CURSOR"
   echo "none (cursor init #$LAST)"
@@ -32,20 +38,19 @@ LAST=$(python3 -c "import json;print(json.load(open('$CURSOR'))['last_issue'])")
 PAIRS_FILE=$(mktemp /tmp/sentry-pairs.XXXXXX)
 REACHED=0
 for p in 1 2 3 4 5; do
-  sleep 2  # search API 限速温和间隔
-  PAGE=$(gh api -X GET search/issues -f "q=repo:NousResearch/hermes-agent is:issue is:open" \
-    -f sort=created -f order=desc -f per_page=100 -f page=$p \
-    --jq '[.items[] | {n:.number, c:.created_at}]' 2>/dev/null) || { rm -f "$PAIRS_FILE"; exit 1; }
-  COUNT=$(python3 -c "import json;print(len(json.loads('''$PAGE''')))")
+  sleep 2  # 温和间隔
+  PAGE_RAW=$(gh api -X GET "repos/NousResearch/hermes-agent/issues?state=open&sort=created&direction=desc&per_page=100&page=$p" \
+    --jq '[.[] | {n:.number, c:.created_at, pr:(.pull_request != null)}]' 2>/dev/null) || { rm -f "$PAIRS_FILE"; exit 1; }
+  COUNT=$(python3 -c "import json;print(len(json.loads('''$PAGE_RAW''')))")
   if [[ "$COUNT" -eq 0 ]]; then REACHED=1; break; fi
-  python3 -c "import json;[print(json.dumps(x)) for x in json.loads('''$PAGE''')]" >> "$PAIRS_FILE"
-  MIN_IN_PAGE=$(python3 -c "import json;print(min(x['n'] for x in json.loads('''$PAGE''')))")
+  python3 -c "import json;[print(json.dumps({'n':x['n'],'c':x['c']})) for x in json.loads('''$PAGE_RAW''') if not x['pr']]" >> "$PAIRS_FILE"
+  MIN_IN_PAGE=$(python3 -c "import json;print(min(x['n'] for x in json.loads('''$PAGE_RAW''')))")
   if (( MIN_IN_PAGE <= LAST )); then REACHED=1; break; fi
 done
 
 if (( ! REACHED )); then
   rm -f "$PAIRS_FILE"
-  echo "cursor_behind: 游标 #${LAST} 落后超 5 页(500 open issues)仍未追平——人工排查为何落后，勿盲目推进"
+  echo "cursor_behind: 游标 #${LAST} 落后超 5 页(500 open)仍未追平——人工排查为何落后，勿盲目推进"
   exit 0
 fi
 
