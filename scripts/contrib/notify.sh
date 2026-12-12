@@ -401,13 +401,18 @@ _digest_lock() {
 }
 
 # _digest_card_status <card_id> → stdout 卡状态（空=不可得）；hermes kanban list 带 30s
-# alarm 包裹（launchd flush 防挂死），env -u 三 ANTHROPIC_* 变量（CC shell 劫持防御）。
+# alarm 包裹（launchd flush 防挂死），env -u 三 ANTHROPIC_* 变量（CC shell 劫持防御）+
+# 双 kanban pin env（t_b060f296：digest 卡经 kanban_card.sh 落 default 板根库，建卡面干净；
+# 但 contrib 会话面 flush 被 gateway 注入 HERMES_KANBAN_DB/HERMES_KANBAN_BOARD 钉进 contrib
+# 板库——CLI 解析 pin 压过 current 文件，done 卡不可见 → 永远 status 空。剥离后回落
+# current=default 对齐建卡面。先例=coder_upstream_gate D2 env -u HERMES_KANBAN_DB 建卡剥 pin）。
 # board seam（T6）：KANBAN_BOARD 非空时 pin（--board 父级 flag 插子命令前）；空=不 pin。
 _digest_card_status() {
   local out
   local -a bargs=()
   [[ -n "${KANBAN_BOARD:-}" ]] && bargs=(--board "$KANBAN_BOARD")
   out="$(env -u ANTHROPIC_BASE_URL -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_API_KEY \
+    -u HERMES_KANBAN_DB -u HERMES_KANBAN_BOARD \
     perl -e 'alarm 30; exec @ARGV' "$HERMES_BIN" kanban ${bargs[@]+"${bargs[@]}"} list --json 2>/dev/null || true)"
   printf '%s' "$out" | jq -r --arg id "$1" '[.[] | select(.id == $id)][0].status // empty' 2>/dev/null || true
 }
@@ -760,6 +765,7 @@ _digest_flush() {
       local -a sargs=()
       [[ -n "${KANBAN_BOARD:-}" ]] && sargs=(--board "$KANBAN_BOARD")
       oc="$(env -u ANTHROPIC_BASE_URL -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_API_KEY \
+        -u HERMES_KANBAN_DB -u HERMES_KANBAN_BOARD \
         perl -e 'alarm 15; exec @ARGV' "$HERMES_BIN" kanban ${sargs[@]+"${sargs[@]}"} show "$card_id" --json 2>/dev/null \
         | jq -r '.runs[-1].outcome // empty' 2>/dev/null || true)"
       case "$oc" in
@@ -777,6 +783,33 @@ _digest_flush() {
           return 0
           ;;
       esac
+    fi
+    # status 空（活卡列表查无此 id，t_b060f296 miss 分支）：卡可能已终局被归档/清理，
+    # 也可能只是 CLI 瞬态故障落空——立即 fallback 会误杀在飞卡。按快照 sent 三分收口：
+    # ①sent:true=批次已投递，卡终局即消费闭环（rm 登记清快照，零账本动作）；
+    # ②sent 缺失/false 且超 stale 窗=终局未送达 → fallback（此形态重投无重复投递风险）；
+    # ③sent 缺失/false 且在窗内=大概率仍在飞 → 挂账，stale 兜底续命。
+    if [[ -z "$status" ]]; then
+      snap="$(jq -r '.batch_file // empty' "$flight" 2>/dev/null || true)"
+      if [[ -n "$snap" && -f "$snap" && "$(_digest_batch_sent "$snap")" == "true" ]]; then
+        rm -f "$flight"
+        _digest_cleanup_files "$snap"
+        log "digest 卡 ${card_id} 查无此卡但快照已标 sent——卡已终局，消费闭环（零账本动作）"
+        return 0
+      fi
+      local created_miss stale_secs_miss
+      created_miss="$(jq -r '.created_epoch // 0' "$flight" 2>/dev/null || echo 0)"
+      stale_secs_miss="${DIGEST_STALE_SECS:-21600}"
+      if [[ "$created_miss" =~ ^[0-9]+$ ]] && (( ep - created_miss > stale_secs_miss )); then
+        rm -f "$flight"
+        log "digest 卡 ${card_id} 查无此卡且超 ${stale_secs_miss}s 未标 sent——终局未送达，走 fallback"
+        fallback_ai "$batch_file" "$keys_file" "$unpushed" "$narrative" "$ep" "$ch"
+        frc=$?
+        [[ -n "$snap" ]] && _digest_cleanup_files "$snap"
+        return "$frc"
+      fi
+      log "digest 卡 ${card_id} 查无此卡（未超 stale 窗，大概率仍在飞）——本批挂账（attempts 不增）"
+      return 0
     fi
     # 非终态 → stale 检查（DIGEST_STALE_SECS 缺省 21600；摘要卡轻量 6h 足够）
     local created stale_secs

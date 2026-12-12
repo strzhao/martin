@@ -313,6 +313,70 @@ assert_eq "$(count_claude)" "1" "stale → fallback"
 [[ ! -f "$SB_ROOT/contrib-data/kanban-flight-digest.json" ]] && _pass "陈旧登记已清" || _fail "陈旧登记已清" "残留"
 assert_eq "$(jq -s '[.[] | select(((.key // "") | endswith("-digest-stale")))] | length' "$SB_ROOT/contrib-data/events.jsonl" 2>/dev/null)" "1" "digest-stale 事件入账"
 
+t_case "flush: miss（查无此卡）+ 快照 sent:true → 卡已终局，消费闭环（零账本动作，t_b060f296）"
+sb_new >/dev/null 2>&1
+sb_notify event own-pr-activity --key fl-miss-sent --summary "miss 消费用例" >/dev/null
+SNAP="$SB_ROOT/contrib-data/pending/digest-miss-sent.json"
+make_batch "$SNAP"
+printf '%s\n' '{"sent":true,"reason":"brief-only","sent_at":"t","send_result":null}' >>"$SNAP"
+printf '🟠 摘要内容\n' >"${SNAP%.json}.digest.md"
+seed_flight_digest "t_gone" "done" "$(date +%s)" "$SNAP"
+: >"$SB_ROOT/stublog/kanban-cards.jsonl"   # 活卡列表查无此卡（卡终局消失形态）
+before_pushed="$(pushed_count)"
+out="$(sb_run -e "NOTIFY_DRY_RUN=false" 'bash "$MARTIN_DIR/scripts/contrib/notify.sh" flush')"
+assert_exit 0 $?
+assert_eq "$(pushed_count)" "$before_pushed" "零新增 pushed（零账本动作）"
+assert_eq "$(count_create)" "0" "消费轮不建新卡"
+assert_eq "$(count_send)" "0" "消费轮零发送（不重复投递已 sent 批）"
+assert_eq "$(count_claude)" "0" "消费轮零 claude"
+[[ ! -f "$SB_ROOT/contrib-data/kanban-flight-digest.json" ]] && _pass "登记已清" || _fail "登记已清" "残留"
+[[ ! -f "$SNAP" ]] && _pass "快照消费即删" || _fail "快照消费即删" "残留"
+[[ ! -f "${SNAP%.json}.digest.md" ]] && _pass "摘要文件消费即删" || _fail "摘要文件消费即删" "残留"
+
+t_case "flush: miss + 快照未 sent + 超 stale 窗 → 终局未送达，fallback（重投无重复风险）"
+sb_new >/dev/null 2>&1
+sb_notify event own-pr-activity --key fl-miss-nosent --summary "miss 未送达用例" >/dev/null
+SNAP="$SB_ROOT/contrib-data/pending/digest-miss-nosent.json"
+make_batch "$SNAP"
+seed_flight_digest "t_gone" "done" "$(( $(date +%s) - 30000 ))" "$SNAP"
+: >"$SB_ROOT/stublog/kanban-cards.jsonl"
+out="$(sb_run -e "NOTIFY_DRY_RUN=false" -e "DIGEST_STALE_SECS=60" 'bash "$MARTIN_DIR/scripts/contrib/notify.sh" flush')"
+assert_exit 0 $?
+assert_eq "$(count_claude)" "1" "fallback claude 被调"
+assert_eq "$(count_send)" "1" "fallback _send 被调"
+assert_eq "$(jq -r 'select(.key == "fl-miss-nosent") | .pushed' "$SB_ROOT/contrib-data/events.jsonl")" "true" "fallback 成功标 pushed"
+[[ ! -f "$SB_ROOT/contrib-data/kanban-flight-digest.json" ]] && _pass "登记已清" || _fail "登记已清" "残留"
+[[ ! -f "$SNAP" ]] && _pass "快照清理" || _fail "快照清理" "残留"
+
+t_case "flush: miss + 快照未 sent + 窗内 → 保守挂账（防 CLI 瞬态误杀在飞卡）"
+sb_new >/dev/null 2>&1
+sb_notify event own-pr-activity --key fl-miss-infly --summary "miss 挂账用例" >/dev/null
+SNAP="$SB_ROOT/contrib-data/pending/digest-miss-infly.json"
+make_batch "$SNAP"
+seed_flight_digest "t_gone" "done" "$(date +%s)" "$SNAP"
+: >"$SB_ROOT/stublog/kanban-cards.jsonl"
+before_pushed="$(pushed_count)"
+out="$(sb_run -e "NOTIFY_DRY_RUN=false" 'bash "$MARTIN_DIR/scripts/contrib/notify.sh" flush')"
+assert_exit 0 $?
+assert_eq "$(count_claude)" "0" "零 fallback（大概率仍在飞）"
+assert_eq "$(count_create)" "0" "零建卡"
+assert_eq "$(pushed_count)" "$before_pushed" "零账本动作"
+assert_eq "$(jq -r '.card_id // empty' "$SB_ROOT/contrib-data/kanban-flight-digest.json" 2>/dev/null)" "t_gone" "登记保留（stale 兜底续命）"
+
+t_case "flush: 状态查询剥 HERMES_KANBAN_DB/HERMES_KANBAN_BOARD pin（对齐 default 建卡面）"
+sb_new >/dev/null 2>&1
+sb_notify event own-pr-activity --key fl-pin --summary "pin 剥离用例" >/dev/null
+SNAP="$SB_ROOT/contrib-data/pending/digest-pin.json"
+make_batch "$SNAP"
+seed_flight_digest "t_gone" "done" "$(date +%s)" "$SNAP"
+: >"$SB_ROOT/stublog/kanban-cards.jsonl"
+sb_run -e "NOTIFY_DRY_RUN=false" -e "HERMES_KANBAN_DB=/fake/contrib.db" -e "HERMES_KANBAN_BOARD=contrib" \
+  'bash "$MARTIN_DIR/scripts/contrib/notify.sh" flush' >/dev/null 2>&1
+assert_eq "$(grep -c '^hermes|absent$' "$SB_ROOT/stublog/kanban-db-env.log" 2>/dev/null)" "1" \
+  "kanban list 子进程 env 中双 pin 变量被剥离（absent）"
+assert_eq "$(grep -c '^hermes|present$' "$SB_ROOT/stublog/kanban-db-env.log" 2>/dev/null)" "0" \
+  "零 pin 泄漏进 kanban 子调用"
+
 t_case "flush: notify_digest=false → 不建卡直接挂账（旧语义），attempts+1"
 sb_new >/dev/null 2>&1
 sb_config_set '.notify_digest = false'
