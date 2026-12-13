@@ -14,6 +14,7 @@
 
 - `get_sleep_report`：某个「醒来日」的全部睡眠段，含碎片睡眠和小睡。早班看昨夜：`timezone: "Asia/Shanghai"`，`local_date` 传**今天**（醒来那天就是今天），或直接省略（默认 = 查询时刻的本地今天）；`include_intervals: false`。
 - `get_latest_sleep_period`：某个时刻之前最近的一段睡眠。参数 `timezone` + `reference_time`（UTC 时刻）。
+- **清晨取数空结果的兜底**：早晨他已醒、手机还没把夜间段同步成「今晨结束」时，`get_sleep_report(local_date=今天)` 返回 `no_eligible_periods`——这是进行中的会话被排除，不是断流，别就此说「没数据」。改调 `get_latest_sleep_period`（`reference_time` = 当前 UTC 时刻），捞最近一段已完成的过夜睡眠；核对其 `local_start/local_end` 覆盖昨晚到今晨，就当昨夜数据用。
 
 ## 恢复与活动指标
 
