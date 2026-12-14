@@ -354,6 +354,84 @@ def compute_30d_spike_tag(run: dict, all_runs: list[dict]) -> str:
     return f"(+{pct}%)"
 
 
+def run_splits_and_dynamics(conn: sqlite3.Connection, start: str, end: str) -> dict:
+    """读取单次跑步的每公里配速（distance_walking_running）与 Apple Watch 原生动力学/RPE。"""
+    t1 = parse_utc(end)
+    splits: list[str] = []
+    try:
+        d_rows = conn.execute(
+            "SELECT start_time, end_time, value FROM samples WHERE type_code = 'distance_walking_running' "
+            "AND start_time >= ? AND end_time <= ? ORDER BY start_time",
+            (start, end),
+        ).fetchall()
+    except sqlite3.Error:
+        d_rows = []
+
+    acc_m = acc_s = 0.0
+    for st, en, val in d_rows:
+        if val is None or float(val) <= 0:
+            continue
+        dt = (parse_utc(en) - parse_utc(st)).total_seconds()
+        if not (0 < dt <= 120.0):
+            continue
+        v = float(val)
+        acc_m += v
+        acc_s += dt
+        while acc_m >= 1000.0 - 1e-6:
+            over_m = max(acc_m - 1000.0, 0.0)
+            frac = over_m / v if v > 0 else 0.0
+            split_s = acc_s - dt * frac
+            m, s = divmod(round(split_s), 60)
+            splits.append(f"{m}′{s:02d}″")
+            acc_m = over_m
+            acc_s = dt * frac
+
+    def mean_metric(code: str) -> float | None:
+        try:
+            vals = [
+                float(r[0])
+                for r in conn.execute(
+                    "SELECT value FROM samples WHERE type_code = ? AND start_time >= ? AND start_time <= ?",
+                    (code, start, end),
+                ).fetchall()
+                if r[0] is not None
+            ]
+        except sqlite3.Error:
+            return None
+        return sum(vals) / len(vals) if vals else None
+
+    gct_ms = mean_metric("running_ground_contact_time")
+    vo_cm = mean_metric("running_vertical_oscillation")
+    stride_cm = mean_metric("running_stride_length")
+    power_w = mean_metric("running_power")
+
+    # 原生 RPE：优先手动评分 workout_effort_score，缺则回退 watchOS 11 自动预估
+    effort_label: str | None = None
+    effort_end = to_utc_text(t1 + timedelta(minutes=30))
+    for code, prefix in (("workout_effort_score", "RPE "), ("estimated_workout_effort_score", "估RPE ")):
+        try:
+            row = conn.execute(
+                "SELECT value FROM samples WHERE type_code = ? AND start_time >= ? AND start_time <= ? "
+                "ORDER BY start_time DESC LIMIT 1",
+                (code, start, effort_end),
+            ).fetchone()
+        except sqlite3.Error:
+            row = None
+        if row and row[0] is not None:
+            val = float(row[0])
+            effort_label = f"{prefix}{val:g}"
+            break
+
+    return {
+        "splits": splits,
+        "gct_ms": round(gct_ms) if gct_ms is not None else None,
+        "vo_cm": round(vo_cm, 1) if vo_cm is not None else None,
+        "stride_cm": round(stride_cm) if stride_cm is not None else None,
+        "power_w": round(power_w) if power_w is not None else None,
+        "effort": effort_label,
+    }
+
+
 def max_consecutive_days(days: set[date]) -> int:
     if not days:
         return 0
@@ -485,6 +563,7 @@ def render(
             run["cad"] = run_cadence_metrics(
                 conn, run["start_text"], run["end_text"], run["duration_seconds"], run["distance_meters"]
             )
+            run["dyn"] = run_splits_and_dynamics(conn, run["start_text"], run["end_text"])
             run["spike_tag"] = compute_30d_spike_tag(run, all_runs)
             run["sleep_min"] = sleep_by_day.get(run["day"])
 
@@ -571,10 +650,14 @@ def render(
             else:
                 eff_text = MISSING
             cad = run["cad"]
+            dyn = run["dyn"]
+            stride_val = dyn["stride_cm"] if dyn["stride_cm"] is not None else cad["stride_cm"]
             if cad["spm"] is not None:
                 delta_part = f"({cad['delta']:+d})" if cad["delta"] is not None else ""
-                stride_part = f"/{cad['stride_cm']}cm" if cad["stride_cm"] is not None else ""
+                stride_part = f"/{stride_val}cm" if stride_val is not None else ""
                 cad_text = f"{cad['spm']}{delta_part}{stride_part}"
+            elif stride_val is not None:
+                cad_text = f"—/{stride_val}cm"
             else:
                 cad_text = MISSING
             hrr_text = f"↘{hr['hrr']}" if hr["hrr"] is not None else f"↘{MISSING}"
@@ -583,20 +666,34 @@ def render(
                 f"| {when} | {dur_text} | {dist_text} | {pace_text} | {hr_text} | {drift_text} | {eff_text} | {cad_text} | {hrr_text} | {sleep_text} |"
             )
 
-        # 最近几次的内部结构（四段心率曲线 + 实测三档分钟数）
+        # 最近几次的内部结构（四段心率、区间分布、每公里配速、Apple Watch 原生动力学与 RPE）
         struct_lines: list[str] = []
         for run in reversed(runs[-RECENT_STRUCTURE_LIMIT:]):
             hr = run["hr"]
+            dyn = run["dyn"]
             parts: list[str] = []
             if hr["quartiles"]:
                 parts.append("四段心率 " + "→".join(str(x) for x in hr["quartiles"]))
             if hr["bands"]:
                 lo_m, mid_m, hi_m = hr["bands"]
                 parts.append(
-                    f"实测心率分布 <{int(HR_BAND_LOW)}:{round(lo_m)}′ / "
+                    f"心率分布 <{int(HR_BAND_LOW)}:{round(lo_m)}′ / "
                     f"{int(HR_BAND_LOW)}–{int(HR_BAND_HIGH)}:{round(mid_m)}′ / "
                     f">{int(HR_BAND_HIGH)}:{round(hi_m)}′"
                 )
+            if dyn["splits"]:
+                parts.append("每公里 " + "/".join(dyn["splits"]))
+            dyn_bits: list[str] = []
+            if dyn["gct_ms"] is not None:
+                dyn_bits.append(f"触地{dyn['gct_ms']}ms")
+            if dyn["vo_cm"] is not None:
+                dyn_bits.append(f"振幅{dyn['vo_cm']:.1f}cm")
+            if dyn["power_w"] is not None:
+                dyn_bits.append(f"功率{dyn['power_w']}W")
+            if dyn_bits:
+                parts.append("动力学 " + " ".join(dyn_bits))
+            if dyn["effort"]:
+                parts.append(dyn["effort"])
             if parts:
                 struct_lines.append(f"- {run['start_local'].strftime('%m-%d %H:%M')}：{'；'.join(parts)}")
         if struct_lines:
