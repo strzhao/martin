@@ -85,6 +85,22 @@ def fetch_scalar_sum(conn: sqlite3.Connection, type_code: str, start: str, end: 
     return [float(row[0]) for row in rows if row[0] is not None]
 
 
+def native_workout_hrr(conn: sqlite3.Connection, end: str) -> int | None:
+    """优先取 Apple Watch 原生 heart_rate_recovery_one_minute（锻炼结束前后 5 分钟内）。"""
+    end_moment = parse_utc(end)
+    lo = to_utc_text(end_moment - timedelta(seconds=60))
+    hi = to_utc_text(end_moment + timedelta(seconds=300))
+    try:
+        row = conn.execute(
+            "SELECT value FROM samples WHERE type_code = 'heart_rate_recovery_one_minute' "
+            "AND start_time >= ? AND start_time <= ? ORDER BY start_time LIMIT 1",
+            (lo, hi),
+        ).fetchone()
+    except sqlite3.Error:
+        return None
+    return round(float(row[0])) if row and row[0] is not None else None
+
+
 def workout_heart_rate(conn: sqlite3.Connection, start: str, end: str) -> dict:
     """一次锻炼的平均/最高心率，以及结束后 60 秒的回落。缺哪项哪项为 None。"""
     try:
@@ -96,20 +112,75 @@ def workout_heart_rate(conn: sqlite3.Connection, start: str, end: str) -> dict:
     except sqlite3.Error:
         rows = []
     inside = [(parse_utc(ts), float(value)) for ts, value in rows if parse_utc(ts) <= parse_utc(end)]
+    native_hrr = native_workout_hrr(conn, end)
     if not inside:
-        return {"avg": None, "max": None, "hrr": None}
-    end_moment = parse_utc(end)
-    target = end_moment + timedelta(seconds=HRR_OFFSET_SECONDS)
-    later = [
-        (moment, value) for moment, value in ((parse_utc(ts), float(v)) for ts, v in rows)
-        if abs((moment - target).total_seconds()) <= HRR_TOLERANCE_SECONDS
-    ]
-    hrr = None
-    if later:
-        nearest = min(later, key=lambda item: abs((item[0] - target).total_seconds()))
-        hrr = round(inside[-1][1] - nearest[1])
+        return {"avg": None, "max": None, "hrr": native_hrr}
+    hrr = native_hrr
+    if hrr is None:
+        end_moment = parse_utc(end)
+        target = end_moment + timedelta(seconds=HRR_OFFSET_SECONDS)
+        later = [
+            (moment, value) for moment, value in ((parse_utc(ts), float(v)) for ts, v in rows)
+            if abs((moment - target).total_seconds()) <= HRR_TOLERANCE_SECONDS
+        ]
+        if later:
+            nearest = min(later, key=lambda item: abs((item[0] - target).total_seconds()))
+            hrr = round(inside[-1][1] - nearest[1])
     values = [value for _, value in inside]
     return {"avg": round(sum(values) / len(values)), "max": round(max(values)), "hrr": hrr}
+
+
+def extra_metric_clues(conn: sqlite3.Connection, until: date) -> list[str]:
+    """有数据才打印的补充线索：VO2max、步行心率、户外日照、呼吸扰动、耳机音量。"""
+    clues: list[str] = []
+    end_utc = to_utc_text(datetime.combine(until + timedelta(days=1), datetime.min.time(), tzinfo=LOCAL_TZ))
+    start_7d = to_utc_text(datetime.combine(until - timedelta(days=6), datetime.min.time(), tzinfo=LOCAL_TZ))
+    start_30d = to_utc_text(datetime.combine(until - timedelta(days=29), datetime.min.time(), tzinfo=LOCAL_TZ))
+
+    try:
+        vo2_rows = conn.execute(
+            "SELECT start_time, value FROM samples WHERE type_code = 'vo2_max' "
+            "AND start_time < ? ORDER BY start_time DESC LIMIT 30",
+            (end_utc,),
+        ).fetchall()
+    except sqlite3.Error:
+        vo2_rows = []
+    if vo2_rows:
+        latest_ts, latest_val = parse_utc(vo2_rows[0][0]), float(vo2_rows[0][1])
+        older = [float(v) for ts, v in vo2_rows[1:] if ts <= start_30d]
+        delta = f"（较 30 天前 {latest_val - older[0]:+.1f}）" if older else ""
+        clues.append(
+            f"VO2max 最新 {latest_val:.1f} mL/kg/min（{latest_ts.astimezone(LOCAL_TZ).strftime('%m-%d')}）{delta}——手表绝对值偏低约 5–6，只看趋势"
+        )
+
+    walk_vals = fetch_scalar_sum(conn, "walking_heart_rate_average", start_7d, end_utc)
+    if walk_vals:
+        clues.append(f"步行平均心率（近 7 天均值）：{round(sum(walk_vals) / len(walk_vals))} bpm")
+
+    daylight_days: list[tuple[date, float]] = []
+    for offset in range(7):
+        day = until - timedelta(days=6 - offset)
+        ds = to_utc_text(datetime.combine(day, datetime.min.time(), tzinfo=LOCAL_TZ))
+        de = to_utc_text(datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=LOCAL_TZ))
+        vals = fetch_scalar_sum(conn, "time_in_daylight", ds, de)
+        if vals:
+            daylight_days.append((day, sum(vals)))
+    if daylight_days:
+        avg_min = round(sum(v for _, v in daylight_days) / len(daylight_days))
+        last_day, last_min = daylight_days[-1]
+        clues.append(f"户外日照（近 {len(daylight_days)} 天有数据）：日均 {avg_min}′，最近 {last_day.strftime('%m-%d')} {round(last_min)}′")
+
+    breath_vals = fetch_scalar_sum(conn, "sleeping_breathing_disturbances", start_7d, end_utc)
+    if breath_vals:
+        clues.append(
+            f"睡眠呼吸扰动（近 7 天 {len(breath_vals)} 条）：均值 {sum(breath_vals) / len(breath_vals):.1f}，最高 {max(breath_vals):.1f}"
+        )
+
+    hp_vals = fetch_scalar_sum(conn, "headphone_audio_exposure", start_7d, end_utc)
+    if hp_vals:
+        clues.append(f"耳机音量（近 7 天均值）：{sum(hp_vals) / len(hp_vals):.1f} dBASPL")
+
+    return clues
 
 
 def workout_name(workout_type: object) -> str:
@@ -258,6 +329,13 @@ def render(days: int, until: date, db_path: Path, ledger_dir: Path, log_path: Pa
         )
     lines.append("")
     lines.append("训练列 = 项目 时长 平均/最高心率 ↘锻炼结束后 60 秒的心率回落（记录里带了放松走时，这个数偏小，不作数）。")
+
+    if conn is not None:
+        clues = extra_metric_clues(conn, until)
+        if clues:
+            lines.append("")
+            lines.append("补充线索（手表新增指标，有数据才出现）：")
+            lines.extend(f"- {c}" for c in clues)
 
     log = log_path.expanduser()
     if log.is_file():

@@ -133,6 +133,31 @@ class WeeklyViewTest(unittest.TestCase):
         self.assertEqual("练", weekly_view.workout_name(9999))
         self.assertEqual("练", weekly_view.workout_name(None))
 
+    def test_native_hrr_and_extra_metric_clues_render_when_present(self) -> None:
+        build_db(self.db, recovery_sample=False)
+        conn = sqlite3.connect(self.db)
+        conn.executemany(
+            "INSERT INTO samples(type_code, start_time, end_time, value) VALUES (?, ?, ?, ?)",
+            [
+                ("heart_rate_recovery_one_minute", "2026-12-12T01:36:20Z", "2026-12-12T01:36:20Z", 24),
+                ("vo2_max", "2026-12-12T01:35:00Z", "2026-12-12T01:35:00Z", 42.3),
+                ("walking_heart_rate_average", "2026-12-12T04:00:00Z", "2026-12-12T04:00:00Z", 96),
+                ("time_in_daylight", "2026-12-12T01:00:00Z", "2026-12-12T01:35:00Z", 35),
+                ("sleeping_breathing_disturbances", "2026-12-11T23:56:00Z", "2026-12-11T23:56:00Z", 2.4),
+                ("headphone_audio_exposure", "2026-12-12T02:00:00Z", "2026-12-12T02:30:00Z", 71.2),
+            ],
+        )
+        conn.commit()
+        conn.close()
+        text = self.render()
+        self.assertIn("↘24", text)
+        self.assertIn("补充线索", text)
+        self.assertIn("VO2max 最新 42.3 mL/kg/min", text)
+        self.assertIn("步行平均心率（近 7 天均值）：96 bpm", text)
+        self.assertIn("户外日照", text)
+        self.assertIn("睡眠呼吸扰动", text)
+        self.assertIn("耳机音量（近 7 天均值）：71.2 dBASPL", text)
+
 
 if __name__ == "__main__":
     unittest.main()
