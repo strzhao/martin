@@ -188,6 +188,64 @@ class RunningViewTest(unittest.TestCase):
         text = running_view.render(2, UNTIL, self.db, self.ledger, self.log, now=NOW)
         self.assertIn("| 12-12 周六 08:00 | 30′ | — | — | — | — | — | — | ↘— | — |", text)
 
+    def test_km_splits_and_native_running_dynamics(self) -> None:
+        conn = sqlite3.connect(self.db)
+        conn.executescript(
+            """
+            CREATE TABLE samples (sample_id INTEGER PRIMARY KEY, type_code TEXT, start_time TEXT, end_time TEXT, value REAL);
+            CREATE TABLE workouts (
+                workout_id INTEGER PRIMARY KEY,
+                workout_type INTEGER,
+                start_time TEXT,
+                end_time TEXT,
+                duration_seconds REAL,
+                distance_meters REAL
+            );
+            """
+        )
+        conn.execute(
+            "INSERT INTO workouts(workout_type, start_time, end_time, duration_seconds, distance_meters) VALUES (?, ?, ?, ?, ?)",
+            (37, "2026-12-12T00:00:00Z", "2026-12-12T00:12:00Z", 720.0, 2000.0),
+        )
+        samples = [
+            # 第 1 km：360s（6′00″），每 60s 跑 166.6667m × 6
+            *[
+                (
+                    "distance_walking_running",
+                    f"2026-12-12T00:{i:02d}:00Z",
+                    f"2026-12-12T00:{i + 1:02d}:00Z",
+                    1000.0 / 6.0,
+                )
+                for i in range(6)
+            ],
+            # 第 2 km：360s（6′00″）
+            *[
+                (
+                    "distance_walking_running",
+                    f"2026-12-12T00:{i:02d}:00Z",
+                    f"2026-12-12T00:{i + 1:02d}:00Z",
+                    1000.0 / 6.0,
+                )
+                for i in range(6, 12)
+            ],
+            ("running_ground_contact_time", "2026-12-12T00:05:00Z", "2026-12-12T00:05:05Z", 264.0),
+            ("running_vertical_oscillation", "2026-12-12T00:05:00Z", "2026-12-12T00:05:05Z", 8.6),
+            ("running_stride_length", "2026-12-12T00:05:00Z", "2026-12-12T00:05:05Z", 104.2),
+            ("running_power", "2026-12-12T00:05:00Z", "2026-12-12T00:05:05Z", 248.4),
+            ("estimated_workout_effort_score", "2026-12-12T00:12:10Z", "2026-12-12T00:12:10Z", 6.5),
+        ]
+        conn.executemany(
+            "INSERT INTO samples(type_code, start_time, end_time, value) VALUES (?, ?, ?, ?)",
+            samples,
+        )
+        conn.commit()
+        conn.close()
+        text = running_view.render(2, UNTIL, self.db, self.ledger, self.log, now=NOW)
+        self.assertIn("每公里 6′00″/6′00″", text)
+        self.assertIn("动力学 触地264ms 振幅8.6cm 功率248W", text)
+        self.assertIn("估RPE 6.5", text)
+        self.assertIn("—/104cm", text)
+
     def test_format_pace_and_streak_helpers(self) -> None:
         self.assertEqual("6′30″", running_view.format_pace(1950, 5000))
         self.assertEqual("—", running_view.format_pace(1950, 0))
