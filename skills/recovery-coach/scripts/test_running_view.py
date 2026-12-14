@@ -24,7 +24,7 @@ NOW = datetime(2026, 12, 14, 10, 30, tzinfo=LOCAL)
 
 
 def build_db(path: Path) -> None:
-    """两周跑步记录：前一周 1 次 4km，上周 2 次（4.5km + 5.5km 连续两天），带心率与原生 HRR。"""
+    """两周跑步记录：前一周 1 次 4km，上周 2 次（4.5km 含暂停 + 5.5km），带心率、3s 步数段、前夜睡眠与原生 HRR。"""
     conn = sqlite3.connect(path)
     conn.executescript(
         """
@@ -37,14 +37,19 @@ def build_db(path: Path) -> None:
             duration_seconds REAL,
             distance_meters REAL
         );
+        CREATE TABLE sleep_sessions (
+            sleep_session_id INTEGER PRIMARY KEY,
+            start_time TEXT,
+            end_time TEXT
+        );
         """
     )
     workouts = [
-        # 上上周周日 12-06 08:00 (UTC 00:00) 跑 28 分钟 4.0km (配速 7'00")
+        # 上上周周日 12-06 08:00 (UTC 00:00) 跑 28 分钟 4.0km (配速 7'00") -> 首次
         (37, "2026-12-06T00:00:00Z", "2026-12-06T00:28:00Z", 1680.0, 4000.0),
-        # 上周周四 12-10 08:00 跑 30 分钟 4.5km (配速 6'40")，实际 wall clock 35 分钟（含暂停）
+        # 上周周四 12-10 08:00 跑 30 分钟 4.5km (较 4.0km +13% ⚠)，wall clock 35 分钟（+停5′）
         (37, "2026-12-10T00:00:00Z", "2026-12-10T00:35:00Z", 1800.0, 4500.0),
-        # 上周周五 12-11 08:00 跑 33 分钟 5.5km (配速 6'00")
+        # 上周周五 12-11 08:00 跑 33 分钟 5.5km (较 4.5km +22% ⚠)
         (37, "2026-12-11T00:00:00Z", "2026-12-11T00:33:00Z", 1980.0, 5500.0),
         # 步行不该混进跑步表
         (52, "2026-12-11T10:00:00Z", "2026-12-11T10:20:00Z", 1200.0, 1500.0),
@@ -53,6 +58,12 @@ def build_db(path: Path) -> None:
         "INSERT INTO workouts(workout_type, start_time, end_time, duration_seconds, distance_meters) VALUES (?, ?, ?, ?, ?)",
         workouts,
     )
+    # 12-11 前夜睡眠：23:30~06:45 本地（UTC 15:30~22:45）= 7h15
+    conn.execute(
+        "INSERT INTO sleep_sessions(start_time, end_time) VALUES (?, ?)",
+        ("2026-12-10T15:30:00Z", "2026-12-10T22:45:00Z"),
+    )
+
     samples = [
         # 12-11 跑步心率：前 3 分钟热身 125，前半稳态 144，后半稳态 164 (+20)，跑后原生 HRR = 22
         ("heart_rate", "2026-12-11T00:01:00Z", "2026-12-11T00:01:00Z", 125),
@@ -71,6 +82,20 @@ def build_db(path: Path) -> None:
         # 最新样本用于新鲜度
         ("steps", "2026-12-14T01:00:00Z", "2026-12-14T01:05:00Z", 300),
     ]
+    # 12-11 注入 3s 步数段：前半 160 spm (8步/3s)，后半 150 spm (7.5步/3s) -> 均 155 spm, 差 -10
+    base = datetime(2026, 12, 11, 0, 1, 0, tzinfo=timezone.utc)
+    for i in range(40):  # 前半 120s
+        a = base + timedelta(seconds=3 * i)
+        b = a + timedelta(seconds=3)
+        samples.append(("steps", a.strftime("%Y-%m-%dT%H:%M:%SZ"), b.strftime("%Y-%m-%dT%H:%M:%SZ"), 8.0))
+    base2 = datetime(2026, 12, 11, 0, 20, 0, tzinfo=timezone.utc)
+    for i in range(40):  # 后半 120s
+        a = base2 + timedelta(seconds=3 * i)
+        b = a + timedelta(seconds=3)
+        samples.append(("steps", a.strftime("%Y-%m-%dT%H:%M:%SZ"), b.strftime("%Y-%m-%dT%H:%M:%SZ"), 7.5))
+    # 混入一条 10 分钟大汇总段，应被过滤不影响步频
+    samples.append(("steps", "2026-12-11T00:00:00Z", "2026-12-11T00:10:00Z", 1500.0))
+
     conn.executemany(
         "INSERT INTO samples(type_code, start_time, end_time, value) VALUES (?, ?, ?, ?)",
         samples,
@@ -108,16 +133,37 @@ class RunningViewTest(unittest.TestCase):
         self.assertIn("| 12-07~12-13 | 2 次 | 10.0 km | +150% | 63′ | 5.5 km | 2 天 | 5.0/4.0/2.5 |", text)
         # 本周（12-14~12-20）还在进行中
         self.assertIn("| 12-14~12-20（本周） | 0 次 | — | 进行中 |", text)
-        # 12-11 明细：有效时长 33′、5.50 km、6′00″、跳过前 3′ 后漂移 144→164 (+20)、原生 HRR ↘22
-        self.assertIn("| 12-11 周五 08:00 | 33′ | 5.50 km | 6′00″ | 148/166 | 144→164 (+20) | 1.12 | ↘22 |", text)
-        # 12-10 明细：有效时长 30′（不是 35′ wall clock），配速 6′40″，序列回退 HRR ↘15
-        self.assertIn("| 12-10 周四 08:00 | 30′ | 4.50 km | 6′40″ | 155/160 |", text)
+        # 12-11 明细：有效时长 33′、5.50km(⚠+22%)、6′00″、148/166、144→164(+20)、效率 1.12、步频 155(-10)/108cm、↘22、前夜睡 7h15
+        self.assertIn(
+            "| 12-11 周五 08:00 | 33′ | 5.50km(⚠+22%) | 6′00″ | 148/166 | 144→164(+20) | 1.12 | 155(-10)/108cm | ↘22 | 7h15 |",
+            text,
+        )
+        # 12-10 明细：有效时长 30′(+停5′)、4.50km(⚠+12%)、序列回退 HRR ↘15
+        self.assertIn("| 12-10 周四 08:00 | 30′(+停5′) | 4.50km(⚠+12%) | 6′40″ | 155/160 |", text)
         self.assertIn("↘15", text)
+        # 12-06 首次跑步标签
+        self.assertIn("4.00km(首次)", text)
+        # 四段心率结构输出（00:01=125 与 00:08=142 落 Q1 均 134）
+        self.assertIn("四段心率 134→146→162→166", text)
         # 步行不进入跑步明细
-        self.assertNotIn("1.50 km", text)
+        self.assertNotIn("1.50km", text)
         # VO2max 与训练笔录
         self.assertIn("VO2max 最新 41.5", text)
         self.assertIn("晨跑 4km（自述，未戴表）", text)
+
+    def test_30d_spike_thresholds_and_window(self) -> None:
+        base_dt = datetime(2026, 12, 10, 8, 0, tzinfo=LOCAL)
+        all_runs = [
+            {"start_local": base_dt - timedelta(days=45), "distance_meters": 10000.0},  # 距 10 天前已 35 天，超 30 天窗不计
+            {"start_local": base_dt - timedelta(days=10), "distance_meters": 5000.0},
+            {"start_local": base_dt - timedelta(days=2), "distance_meters": 5400.0},    # +8% 不告警
+            {"start_local": base_dt, "distance_meters": 6000.0},                        # 较 5.4km +11% 告警
+            {"start_local": base_dt + timedelta(days=1), "distance_meters": 5000.0},    # <= 基准
+        ]
+        self.assertEqual("(首次)", running_view.compute_30d_spike_tag(all_runs[1], all_runs))
+        self.assertEqual("(+8%)", running_view.compute_30d_spike_tag(all_runs[2], all_runs))
+        self.assertEqual("(⚠+11%)", running_view.compute_30d_spike_tag(all_runs[3], all_runs))
+        self.assertEqual("(≤基准)", running_view.compute_30d_spike_tag(all_runs[4], all_runs))
 
     def test_missing_database_degrades_gracefully(self) -> None:
         text = running_view.render(2, UNTIL, self.db, self.ledger, self.log, now=NOW)
@@ -140,7 +186,7 @@ class RunningViewTest(unittest.TestCase):
         conn.commit()
         conn.close()
         text = running_view.render(2, UNTIL, self.db, self.ledger, self.log, now=NOW)
-        self.assertIn("| 12-12 周六 08:00 | 30′ | — | — | — | — | — | ↘— |", text)
+        self.assertIn("| 12-12 周六 08:00 | 30′ | — | — | — | — | — | — | ↘— | — |", text)
 
     def test_format_pace_and_streak_helpers(self) -> None:
         self.assertEqual("6′30″", running_view.format_pace(1950, 5000))
