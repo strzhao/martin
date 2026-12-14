@@ -20,17 +20,29 @@
 #   - 台账只追加（append-only），不改历史行；写前对本脚本可判定的重复项幂等跳过（exit 0）
 #   - 批准证据无法机械验证（L2-B 是人类会话明示）：本脚本的要求是把证据**记录在案**——
 #     --approval 为空即 fail-closed 拒绝；证据原文（截断+转义）落台账第 3 列
-#   - 绝不 force push、绝不 push 上游仓（remote URL 含 NousResearch/ 即拒）、绝不动 main/master
+#   - 绝不 force push、绝不 push 上游仓（remote URL 含 NousResearch/ 或指向 PR 目标仓即拒）、
+#     绝不动 main/master
 #   - push 成功但台账写入失败 → exit 9（现场保留：退出码即信号，由调用方/巡检兜底发现）
 #   - check 零副作用（不写日志、不写状态），可被小时级巡检安全调用
 #
+# 域列（台账第 2 列，--domain；2026-12-14 起）：
+#   此前第 2 列硬编码 hermes-contrib，别域动作被记进 hermes 对账面（实证：callstack/agent-device
+#   的设计 Issue #5591 经 record 落账后域列仍是 hermes-contrib）。现规则：
+#   - 缺省仍 hermes-contrib —— 既有调用方（hermes operator、L2-B 会话）与 execute.sh 同形，语义不变
+#   - 已知域闭集：hermes-contrib | agent-device-contrib；其余值 fail-closed
+#   - publish 的 PR 目标不是 NousResearch/hermes-agent 时必须显式 --domain（域无法从仓名推断）
+#   - record 无法机械判定动作所属域：缺省落 hermes-contrib，但 --url 指向非 hermes-agent 的
+#     GitHub 仓时 stderr 提醒（不拒 —— 同域动作可以落在别的仓，如 hermes 生态插件仓）
+#
 # 用法:
 #   l2_ledger.sh record --kind own-PR (--issue N | --pr N) --channel "<渠道标签>" \
-#       --approval "<批准原文>" [--rq rq-xxx] [--branch B] [--url U] [--summary S] [--dry-run]
+#       --approval "<批准原文>" [--rq rq-xxx] [--branch B] [--url U] [--summary S] \
+#       [--domain hermes-contrib|agent-device-contrib] [--dry-run]
 #   l2_ledger.sh publish --worktree <git 目录> --branch B --title T \
 #       (--approval "<会话内明示原文>" | --rq <state=approved 的 rq id>) \
 #       [--repo owner/name] [--remote fork] [--base main] [--body-file F] \
-#       [--issue N] [--pr N] [--channel "<渠道标签>"] [--dry-run]
+#       [--issue N] [--pr N] [--channel "<渠道标签>"] \
+#       [--domain hermes-contrib|agent-device-contrib] [--dry-run]
 #   l2_ledger.sh check (--branch B | --pr N) [--ledger PATH]   # 0=有台账 1=无台账 2=用法错误
 #
 # seam（测试注入；生产缺省=真值）:
@@ -49,6 +61,10 @@ LOG_DIR="$CONTRIB/logs"
 LOG="$LOG_DIR/l2-ledger.log"
 DEFAULT_REPO="NousResearch/hermes-agent"
 SELF_DECIDED=""
+DEFAULT_DOMAIN="hermes-contrib"
+DOMAIN=""
+DOMAIN_SET="false"
+OUT_DOMAIN="$DEFAULT_DOMAIN"
 
 # 与 rq.sh 同一 secret 口径：任何字段命中即拒绝写入
 SECRET_RE='ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
@@ -76,15 +92,48 @@ usage() {
 用法:
   l2_ledger.sh record --kind own-PR|evidence|release-gate|other (--issue N | --pr N)
       --channel "<渠道标签>" (--approval "<批准原文>" | --self-decided "<自决理由>")
-      [--rq rq-xxx] [--branch B] [--url U] [--summary S] [--dry-run]
+      [--rq rq-xxx] [--branch B] [--url U] [--summary S]
+      [--domain hermes-contrib|agent-device-contrib] [--dry-run]
       ※ --self-decided = operator 自决路（宪法 §12）；release-gate 拒绝自决（ALWAYS_L2）
   l2_ledger.sh publish --worktree <git 目录> --branch B --title T
       (--approval "<会话内明示原文>" | --rq <state=approved 的 rq id> | --self-decided "<自决理由>")
       [--repo owner/name] [--remote fork] [--base main] [--body-file F]
-      [--issue N] [--pr N] [--channel "<渠道标签>"] [--dry-run]
+      [--issue N] [--pr N] [--channel "<渠道标签>"]
+      [--domain hermes-contrib|agent-device-contrib] [--dry-run]
   l2_ledger.sh check (--branch B | --pr N) [--ledger PATH]
 EOF
   exit 2
+}
+
+# resolve_domain — 校验 --domain 并落 OUT_DOMAIN（未传取缺省 hermes-contrib）；空串或闭集外 fail-closed
+resolve_domain() {
+  if [[ "$DOMAIN_SET" == "true" && -z "$DOMAIN" ]]; then
+    die "--domain 不能为空（已知域: hermes-contrib | agent-device-contrib）"
+  fi
+  local d="${DOMAIN:-$DEFAULT_DOMAIN}"
+  case "$d" in
+    hermes-contrib|agent-device-contrib) ;;
+    *) die "--domain 非法: ${d}（已知域: hermes-contrib | agent-device-contrib）" ;;
+  esac
+  OUT_DOMAIN="$d"
+}
+
+# github_repo_of <url> → owner/name（GitHub https/ssh 两形态，剥 .git）；非 GitHub 仓 URL → 空
+github_repo_of() {
+  local repo
+  repo="$(printf '%s' "${1:-}" | sed -nE 's#^.*github\.com[:/]([^/[:space:]?#]+/[^/[:space:]?#]+).*#\1#p')"
+  printf '%s' "${repo%.git}"
+}
+
+# warn_domain_mismatch <url> — record 路未传 --domain 且 --url 指向非 hermes-agent 的 GitHub 仓 →
+# stderr 提醒（不拒：record 无法机械判定域，缺省语义对既有调用方不可变）
+warn_domain_mismatch() {
+  [[ -z "${DOMAIN}" && -n "${1:-}" ]] || return 0
+  local repo
+  repo="$(github_repo_of "$1")"
+  [[ -n "${repo}" && "${repo}" != */hermes-agent ]] || return 0
+  printf 'l2_ledger.sh: WARNING --url 指向 %s（非 hermes-agent 仓）但未传 --domain，按缺省 %s 落账；别域动作请显式 --domain（如 agent-device-contrib）\n' \
+    "${repo}" "${DEFAULT_DOMAIN}" >&2
 }
 
 # sanitize <文本> — 单行化 + 竖线转义（approved.log 用 " | " 分列，字段内绝不留竖线）
@@ -201,7 +250,7 @@ ledger_has_action() {
 }
 
 # append_ledger — 用 OUT_* 变量组行并追加（5 列，` | ` 分隔，与 execute.sh 同形）
-# 列: <ts> | hermes-contrib | <ref> <disp>（<channel>执行[，rq <id>]）：<批准原文> | <channel> | <detail>
+# 列: <ts> | <domain> | <ref> <disp>（<channel>执行[，rq <id>]）：<批准原文> | <channel> | <detail>
 append_ledger() {
   local ref disp third detail line
   if [[ -n "${OUT_ISSUE:-}" ]]; then
@@ -220,7 +269,7 @@ append_ledger() {
   [[ -n "${OUT_BRANCH:-}" ]] && detail="${detail}${detail:+ }branch=${OUT_BRANCH}"
   [[ -n "${OUT_SUMMARY:-}" ]] && detail="${detail}${detail:+ — }${OUT_SUMMARY}"
   [[ -n "$detail" ]] || detail="（无 URL/分支锚）"
-  line="$(date '+%Y-%m-%dT%H:%M:%S%z') | hermes-contrib | ${third} | ${OUT_CHANNEL} | ${detail}"
+  line="$(date '+%Y-%m-%dT%H:%M:%S%z') | ${OUT_DOMAIN:-$DEFAULT_DOMAIN} | ${third} | ${OUT_CHANNEL} | ${detail}"
   if [[ "${OUT_DRY:-false}" == "true" ]]; then
     printf '[dry-run] approved.log += %s\n' "$line"
     return 0
@@ -229,7 +278,7 @@ append_ledger() {
   if ! printf '%s\n' "$line" >>"$LEDGER"; then
     return 9
   fi
-  log "approved.log + ${ref}（kind=${OUT_KIND} channel=${OUT_CHANNEL} rq=${OUT_RQ:-无} branch=${OUT_BRANCH:-无}）"
+  log "approved.log + ${ref}（domain=${OUT_DOMAIN:-$DEFAULT_DOMAIN} kind=${OUT_KIND} channel=${OUT_CHANNEL} rq=${OUT_RQ:-无} branch=${OUT_BRANCH:-无}）"
   return 0
 }
 
@@ -276,6 +325,9 @@ cmd_record() {
       --approval) approval="${2:-}"; shift 2 ;;
       --self-decided) SELF_DECIDED="${2:-}"; shift 2 ;;
       --summary)  summary="${2:-}"; shift 2 ;;
+      --domain)
+        [[ $# -ge 2 ]] || die "record --domain 缺参数"
+        DOMAIN="$2"; DOMAIN_SET="true"; shift 2 ;;
       --dry-run)  dry="true"; shift ;;
       -h|--help)  usage ;;
       *) die "record 未知参数: $1" ;;
@@ -288,6 +340,7 @@ cmd_record() {
   esac
   [[ -n "$issue" || -n "$pr" ]] || die "record 需 --issue 或 --pr（台账锚点）"
   [[ -n "$channel" ]] || die "record 缺 --channel（渠道标签，如 \"L2-B 会话内批准\"）"
+  resolve_domain
   # fail-closed：无批准原文 = 无 L2 依据，拒绝落账（宁可漏记，不可伪造依据）
   resolve_self_decided "$kind"
   [[ -n "$(sanitize "$approval")" ]] || die "record 缺批准来源（--approval \"<批准原文>\" 或 --self-decided \"<自决理由>\"；L2 语义：对外动作必有批准或自决留痕）"
@@ -298,6 +351,7 @@ cmd_record() {
   assert_no_secret "$channel" "--channel"
   assert_no_secret "$summary" "--summary"
   assert_no_secret "$branch" "--branch"
+  warn_domain_mismatch "$url"
 
   OUT_KIND="$kind"; OUT_ISSUE="$issue"; OUT_PR="$pr"; OUT_RQ="$rq"
   OUT_BRANCH="$branch"; OUT_URL="$url"; OUT_DRY="$dry"
@@ -374,6 +428,9 @@ cmd_publish() {
       --channel)   channel="${2:-}"; shift 2 ;;
       --approval)  approval="${2:-}"; shift 2 ;;
       --self-decided) SELF_DECIDED="${2:-}"; shift 2 ;;
+      --domain)
+        [[ $# -ge 2 ]] || die "publish --domain 缺参数"
+        DOMAIN="$2"; DOMAIN_SET="true"; shift 2 ;;
       --dry-run)   dry="true"; shift ;;
       -h|--help)   usage ;;
       *) die "publish 未知参数: $1" ;;
@@ -384,6 +441,10 @@ cmd_publish() {
     main|master) die "拒绝对 ${branch} 发布（own-PR 只允许功能分支）" ;;
   esac
   REPO="${repo:-$(cfg '.repo' "$DEFAULT_REPO")}"
+  if [[ -z "$DOMAIN" && "$REPO" != "$DEFAULT_REPO" ]]; then
+    die "publish 目标仓为 ${REPO}（非 ${DEFAULT_REPO}），必须显式传 --domain（如 --domain agent-device-contrib）"
+  fi
+  resolve_domain
   CHANNEL="$(sanitize "${channel:-L2-B 会话内批准}")"
 
   # ① 批准证据（fail-closed 核心闸；置于一切 git/gh 动作之前——无批准即零动作）
@@ -410,12 +471,18 @@ cmd_publish() {
   fi
 
   # ③ remote 校验：必须存在，且绝不指向上游仓
-  local remote_url
+  local remote_url remote_repo repo_lc remote_repo_lc
   remote_url="$("$GIT_BIN" -C "$worktree" remote get-url "$remote" 2>/dev/null)" \
     || die "remote ${remote} 在 ${worktree} 不存在（own-PR 必须 push 自有 fork）"
   case "$remote_url" in
     *NousResearch/*) die "remote ${remote} 指向上游仓（${remote_url}），拒绝 push；own-PR 必须 push fork" ;;
   esac
+  remote_repo="$(github_repo_of "$remote_url")"
+  repo_lc="$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')"
+  remote_repo_lc="$(printf '%s' "$remote_repo" | tr '[:upper:]' '[:lower:]')"
+  if [[ -n "$remote_repo_lc" && "$remote_repo_lc" == "$repo_lc" ]]; then
+    die "remote ${remote} 指向目标上游仓（${remote_url}），拒绝 push；own-PR 必须 push fork"
+  fi
   local owner
   owner="$(printf '%s' "$remote_url" | sed -E 's#^.*github\.com[:/]##; s#/.*$##')"
   [[ -n "$owner" ]] || die "无法从 remote URL 解析 owner: ${remote_url}"
