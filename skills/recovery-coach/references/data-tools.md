@@ -37,6 +37,18 @@
 
 采集端会增减指标，以 `list_synced_metrics` 的实时结果为准。睡眠是会话不是样本，不在 `get_timeseries` 里。
 
+新增体能与环境指标（2026-12 起接入 Soma App，首次同步需在手机端确认授权）：
+
+| 指标码 | 单位 | 用法与口径注意 |
+|---|---|---|
+| `vo2_max` | `mL/kg/min` | 心肺适能估算，**只看月级趋势**；Apple Watch 绝对值系统性低估约 5–6，别拿单次绝对值给水平贴标签 |
+| `walking_heart_rate_average` | `count/min` | 步行平均心率，被动有氧效率线索，看同人周/月趋势 |
+| `heart_rate_recovery_one_minute` | `count/min` | 手表原生记录的运动后 1 分钟心率回落，周视图优先用它 |
+| `time_in_daylight` | `minutes` | 户外日照时长（日求和），服务夜猫子节律锚定与晨跑场景 |
+| `sleeping_breathing_disturbances` | `count` | 夜间呼吸扰动（iOS 18+），周级趋势用于排查「睡够仍犯困」 |
+| `headphone_audio_exposure` | `dBASPL` | 耳机音量暴露，周检项（持续 ≥80 dBA 提醒护耳） |
+| `environmental_audio_exposure` | `dBASPL` | 环境噪音暴露 |
+
 ## 直查 receiver SQLite（MCP 工具覆盖不到时）
 
 MCP 工具答不了的细粒度问题（各 stage 分段时长、断流窗口样本核对、sync 历史班次）直接读库：
