@@ -68,13 +68,16 @@ fi
 if [[ -z "$run_reason" ]]; then
   # rq 活跃计数排除 release-gate 项（s0630 班实证：flashcards 发版项 approved 态挂 7 天恒触发
   # 假唤醒——该项归 flashcards 域、批准后业务已链式提审，rq 行态推进也不归 contrib 域管）。
+  # 并排除 approved+own-PR 人工门项（s1214 班实证：139062 PR-create 三班全拒后 approved 态挂
+  # 人工门卡 t_16823d38，班次轮询按卡面纪律勿打墙、无法推进 ⇒ rq_active 恒 1 连环假唤醒；
+  # 执行由 watch 卡 due 唤醒承接，rq.sh sweep 48h TTL 兜底防滞留）。
   RQ_N=$(bash "$MARTIN/scripts/contrib/rq.sh" list 2>/dev/null | python3 -c "
 import json,sys
 try:
     d = json.load(sys.stdin)
 except Exception:
     print(0); sys.exit()
-print(sum(1 for r in d if r.get('state') in ('awaiting-approval','approved','pending') and r.get('disposition') != 'release-gate'))" 2>/dev/null || echo 0)
+print(sum(1 for r in d if r.get('state') in ('awaiting-approval','approved','pending') and r.get('disposition') != 'release-gate' and not (r.get('state') == 'approved' and r.get('disposition') == 'own-PR')))" 2>/dev/null || echo 0)
   if (( RQ_N > 0 )); then run_reason="run: rq_active=${RQ_N}"; fi
 fi
 
