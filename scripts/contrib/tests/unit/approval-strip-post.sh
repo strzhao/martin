@@ -329,9 +329,31 @@ post_run "$POST_COMMENT" "r/o" 42 "$SANDBOX/p12-midcomment.md" POST_COMMENT_ALLO
 assert_exit 0 "$PRC" "seam 放行 rc=0"
 assert_eq "$(gh_calls)" "1" "seam 放行正常投递"
 
+# P13-P15：值形守卫（2026-12-15 19:15 班实害形：POST_COMMENT_DRY_RUN=1 静默变真投，s0810 同族）
+t_case "P13 值形守卫：POST_COMMENT_DRY_RUN=1 拒发 rc=2（干跑意图不得静默变真投）"
+cat > "$SANDBOX/p13-draft.md" <<'EOF'
+# Review — clean English body
+
+Body text that should NOT post when dry-run intent is expressed with a malformed value form.
+EOF
+post_run "$POST_COMMENT" "r/o" 42 "$SANDBOX/p13-draft.md" POST_COMMENT_DRY_RUN=1
+assert_exit 2 "$PRC" "值形 =1 拒发 rc=2"
+assert_eq "$(gh_calls)" "0" "值形 =1 零投递"
+assert_contains "$(cat "$SANDBOX/post.err")" "值形非法" "拒发原因落 stderr 可诊断"
+
+t_case "P14 值形守卫：POST_COMMENT_DRY_RUN=TRUE 同拒（只认小写字面，禁猜意图）"
+post_run "$POST_COMMENT" "r/o" 42 "$SANDBOX/p13-draft.md" POST_COMMENT_DRY_RUN=TRUE
+assert_exit 2 "$PRC" "值形 =TRUE 拒发 rc=2"
+assert_eq "$(gh_calls)" "0" "值形 =TRUE 零投递"
+
+t_case "P15 值形守卫：显式 false 直通真投递（守卫不误伤合法值）"
+post_run "$POST_COMMENT" "r/o" 42 "$D" POST_COMMENT_DRY_RUN=false POST_COMMENT_MAX_CJK=999999
+assert_exit 0 "$PRC" "显式 false rc=0"
+assert_eq "$(gh_calls)" "1" "显式 false 正常投递"
+
 # ================= M 组：mutation RED 电池 =================
 MUT="$SANDBOX/mut"
-mkdir -p "$MUT/m1" "$MUT/m2" "$MUT/m3" "$MUT/m4" "$MUT/m5" "$MUT/m6"
+mkdir -p "$MUT/m1" "$MUT/m2" "$MUT/m3" "$MUT/m4" "$MUT/m5" "$MUT/m6" "$MUT/m7"
 cp "$POST_COMMENT" "$MUT/m1/post-comment.sh"; cp "$POST_COMMENT" "$MUT/m2/post-comment.sh"; cp "$POST_COMMENT" "$MUT/m3/post-comment.sh"; cp "$POST_COMMENT" "$MUT/m4/post-comment.sh"; cp "$POST_COMMENT" "$MUT/m5/post-comment.sh"; cp "$POST_COMMENT" "$MUT/m6/post-comment.sh"
 # M1: 摘 awk inblock 置位 → 多行内部块外泄
 sed '/inblock = 1; next/d' "$STRIP_LIB" > "$MUT/m1/strip-comment.sh"
@@ -393,6 +415,16 @@ t_case "M6 摘中段 <!-- 探针 → 中段裸注释外泄（须 RED）"
 post_run "$MUT/m6/post-comment.sh" "r/o" 42 "$SANDBOX/p12-midcomment.md"
 assert_exit 0 "$PRC" "M6 变异体中段注释稿仍投递（RED 自证）"
 assert_eq "$(gh_calls)" "1" "M6 变异体零拦截（RED 自证）"
+
+# M7: 摘值形守卫整块（2026-12-15 19:15 事故形的 RED 守卫：变异后 =1 静默变真投）
+sed '/^# 值形守卫/,/^esac$/d' "$POST_COMMENT" > "$MUT/m7/post-comment.sh"
+cp "$STRIP_LIB" "$MUT/m7/strip-comment.sh"
+
+t_case "M7 摘值形守卫 → POST_COMMENT_DRY_RUN=1 静默真投（须 RED）"
+bash -n "$MUT/m7/post-comment.sh"
+post_run "$MUT/m7/post-comment.sh" "r/o" 42 "$SANDBOX/p13-draft.md" POST_COMMENT_DRY_RUN=1
+assert_exit 0 "$PRC" "M7 变异体 =1 仍投递（RED 自证）"
+assert_eq "$(gh_calls)" "1" "M7 变异体零拦截（RED 自证）"
 
 t_case "M-CTRL 对照组真实件同电池零命中"
 post_run "$POST_COMMENT" "r/o" 42 "$D" POST_COMMENT_MAX_CJK=999999

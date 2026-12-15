@@ -50,6 +50,11 @@ export TUNNEL_BIN   # execute.sh 子进程继承同一解析结果（它自己�
 GH_BIN="${GH_BIN:-gh}"
 APPROVED_LOG="${APPROVED_LOG:-$MARTIN/approved.log}"
 DRY_RUN="${APPROVAL_DRY_RUN:-false}"
+# 值形守卫（s0810/1915 班同族：非布尔值形静默落真动作分支——collect 真方向 = 真登记/真写 rq）
+case "$DRY_RUN" in
+  true|false) ;;
+  *) echo "collect.sh: APPROVAL_DRY_RUN 值形非法: '$DRY_RUN'（只认 true/false）" >&2; exit 2 ;;
+esac
 LOCKDIR="${APPROVAL_LOCKDIR:-/tmp/contrib-approval-collect.lock}"
 LOG_DIR="$CONTRIB/logs"
 LOG="$LOG_DIR/approval-collect.log"

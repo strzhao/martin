@@ -54,6 +54,11 @@ fi
 TUNNEL_BIN="${TUNNEL_BIN:-tunnel}"
 # DRY_RUN=true → 一切写路径只打印（C7）；默认 false
 DRY_RUN="${APPROVAL_DRY_RUN:-false}"
+# 值形守卫（s0810/1915 班同族：非布尔值形静默落真动作分支——execute 真方向 = 真执行 L2 链）
+case "$DRY_RUN" in
+  true|false) ;;
+  *) echo "execute.sh: APPROVAL_DRY_RUN 值形非法: '$DRY_RUN'（只认 true/false）" >&2; exit 2 ;;
+esac
 LOG_DIR="$CONTRIB/logs"
 LOG="$LOG_DIR/approval-execute.log"
 

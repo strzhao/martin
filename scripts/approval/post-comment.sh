@@ -12,7 +12,8 @@
 #          与 execute.sh 投递端点一致）
 #   draft  待投递稿件；头部 `<!-- -->` 注释块与「## 内部备注」尾段在投递前被剥离
 # 环境变量 seam（沙箱测试用，生产缺省=真值）：
-#   GH_BIN（缺省 gh）/ POST_COMMENT_DRY_RUN=true（只打印不投）
+#   GH_BIN（缺省 gh）/ POST_COMMENT_DRY_RUN=true（只打印不投；只认 true/false 字面，
+#   其余值形 rc=2 拒发——值形守卫见下方 case 块）
 # 退出码：0=已投递（stdout=评论 html_url）或 dry-run；1=剥离后空正文（拒发）或 gh 失败；
 #         2=用法/文件错误
 # 边界：本包装只管 strip+投递；approved.log 台账与回执照仍属 execute.sh / 调用方职责。
@@ -28,6 +29,13 @@ declare -F strip_leading_comments >/dev/null 2>&1 || {
 
 GH_BIN="${GH_BIN:-gh}"
 DRY_RUN="${POST_COMMENT_DRY_RUN:-false}"
+# 值形守卫（2026-12-15 19:15 班实害：POST_COMMENT_DRY_RUN=1 干跑静默变真投，s0810 同族第二形）：
+# 布尔 seam 只认 true/false 字面，其余值形（1/0/TRUE/yes…）一律拒发 rc=2——干跑意图存疑时
+# 宁可拒发也不猜意图（fail-closed；宽松解析正是洞本身）。
+case "$DRY_RUN" in
+  true|false) ;;
+  *) echo "post-comment: POST_COMMENT_DRY_RUN 值形非法: '$DRY_RUN'（只认 true/false，防干跑意图静默变真投）" >&2; exit 2 ;;
+esac
 
 usage() { echo "usage: bash post-comment.sh <repo> <number> <draft-file>" >&2; exit 2; }
 

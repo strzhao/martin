@@ -120,6 +120,13 @@ now_epoch() { date +%s; }
 TARGET="$(cfg '.notify_target' '""')"
 # 环境变量 override（仅测试/演练用）：NOTIFY_DRY_RUN=false notify.sh approve <id>
 DRY_RUN="${NOTIFY_DRY_RUN:-$(cfg '.notify_dry_run' 'true')}"
+# 值形守卫（s0810/1915 班同族：非布尔值形静默落真动作分支——notify 真方向 = 真发送/真部署；
+# 注意本文件缺省即 true（config 侧 .notify_dry_run 缺省 true），守卫只校验「显式给出的值」，
+# 不改变缺省语义
+case "$DRY_RUN" in
+  true|false) ;;
+  *) echo "notify.sh: NOTIFY_DRY_RUN 值形非法: '$DRY_RUN'（只认 true/false）" >&2; exit 2 ;;
+esac
 
 ensure_state() {
   [[ -f "$STATE" ]] || echo '{"last_flush_epoch":0,"alerts":{},"approvals":{},"receipts":{}}' > "$STATE"
