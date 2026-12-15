@@ -10,7 +10,8 @@
 - receiver 的 SQLite：跑步锻炼（workout_type=37）、心率序列、3 秒步数段、跑后 1 分钟心率恢复、
   前夜睡眠段、VO2max、步行心率、静息心率
 - ~/workspace/recovery-coach/ledger/<日期>.json：每周平均精力分（早/白/晚）
-- ~/workspace/recovery-coach/training-log.md：训练笔录（含未戴表/自述跑步）
+- ~/workspace/recovery-coach/training-log.md：训练口述表（RPE / 腿感 / 疼痛 / 跑姿焦点，由
+  training_log.py 写入）并到同一天手表那次跑的旁边；没戴表的日子和旧体散文笔录单独列出
 
 日界与自然周（周一~周日）一律按本地时间（Asia/Shanghai）。缺的数据显示为「—」，不补、不猜。
 只用 Python 标准库。数据库路径可用环境变量 SOMA_HEALTH_DB 覆盖。
@@ -18,6 +19,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import sqlite3
@@ -47,6 +49,42 @@ RECENT_STRUCTURE_LIMIT = 6  # 最近几次打印四段心率与区间分布
 STALE_AFTER_HOURS = 24
 LOG_TAIL_LINES = 8
 MISSING = "—"
+
+
+def _training_log_module():
+    """软依赖同目录的 training_log.py；缺了就当口述表为空，只看旧体散文。"""
+    try:
+        spec = importlib.util.spec_from_file_location("recovery_training_log", Path(__file__).with_name("training_log.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except (OSError, AttributeError, ImportError):
+        return None
+
+
+def load_training_log(log_path: Path) -> tuple[dict[date, list[str]], list[str]]:
+    """读训练笔录：口述表按日期归并成一格文字；散文行原样返回。文件不存在都返回空。"""
+    path = log_path.expanduser()
+    if not path.is_file():
+        return {}, []
+    text = path.read_text(encoding="utf-8")
+    module = _training_log_module()
+    if module is None:
+        legacy = [line for line in text.splitlines() if line.strip().startswith("- ")]
+        return {}, legacy
+    by_day: dict[date, list[str]] = defaultdict(list)
+    for row in module.parse_rows(text):
+        try:
+            day = date.fromisoformat(row.get("date", ""))
+        except ValueError:
+            continue
+        cell = module.compact(row)
+        if not cell:
+            cell = f"{row.get('type') or '训练'}（没报感受）"
+        if row.get("note"):
+            cell += f"（{row['note']}）"
+        by_day[day].append(cell)
+    return by_day, module.legacy_lines(text)
 
 
 def parse_utc(text: str) -> datetime:
@@ -537,6 +575,7 @@ def render(
     all_runs: list[dict] = []
     runs: list[dict] = []
     sleep_by_day: dict[date, float] = {}
+    log_by_day, legacy_lines = load_training_log(log_path)
 
     if conn is None:
         notes.append(f"健康库读不到（{db_path.expanduser()}），手表跑步记录为空。")
@@ -625,8 +664,8 @@ def render(
     else:
         lines.extend(
             [
-                "| 日期 | 时长 | 距离(较30d最长) | 配速 | 均/高心率 | 稳态漂移 | 效率 | 步频/步长 | 回落 | 前夜睡 |",
-                "|---|---|---|---|---|---|---|---|---|---|",
+                "| 日期 | 时长 | 距离(较30d最长) | 配速 | 均/高心率 | 稳态漂移 | 效率 | 步频/步长 | 回落 | 前夜睡 | 口述 |",
+                "|---|---|---|---|---|---|---|---|---|---|---|",
             ]
         )
         for run in reversed(runs):
@@ -662,8 +701,9 @@ def render(
                 cad_text = MISSING
             hrr_text = f"↘{hr['hrr']}" if hr["hrr"] is not None else f"↘{MISSING}"
             sleep_text = format_hours(run["sleep_min"]) if run["sleep_min"] else MISSING
+            said = "；".join(log_by_day.get(run["day"], [])) or MISSING
             lines.append(
-                f"| {when} | {dur_text} | {dist_text} | {pace_text} | {hr_text} | {drift_text} | {eff_text} | {cad_text} | {hrr_text} | {sleep_text} |"
+                f"| {when} | {dur_text} | {dist_text} | {pace_text} | {hr_text} | {drift_text} | {eff_text} | {cad_text} | {hrr_text} | {sleep_text} | {said} |"
             )
 
         # 最近几次的内部结构（四段心率、区间分布、每公里配速、Apple Watch 原生动力学与 RPE）
@@ -702,7 +742,7 @@ def render(
     lines.extend(
         [
             "",
-            "口径说明：时长优先取手表有效运动时长（+停N′=墙钟含中途暂停）；较30d最长按 Frandsen 2025 标出单次超近 30 天最长 >10%（⚠）；稳态漂移在 ≥10′ 跑中跳过前 3′ 起跑爬坡；效率=距离÷总心跳（米/跳）；步频与步长由 3 秒步数短段推算（括号内为后半−前半步频差）。",
+            "口径说明：时长优先取手表有效运动时长（+停N′=墙钟含中途暂停）；较30d最长按 Frandsen 2025 标出单次超近 30 天最长 >10%（⚠）；稳态漂移在 ≥10′ 跑中跳过前 3′ 起跑爬坡；效率=距离÷总心跳（米/跳）；步频与步长由 3 秒步数短段推算（括号内为后半−前半步频差）；口述=他练完报的 RPE·腿感·疼痛·跑姿焦点（training_log.py），主观感受对负荷的敏感度高于手表，判读先看它。",
         ]
     )
 
@@ -713,13 +753,16 @@ def render(
             lines.append("跑步相关基线线索：")
             lines.extend(f"- {c}" for c in clues)
 
-    log = log_path.expanduser()
-    if log.is_file():
-        tail = [line for line in log.read_text(encoding="utf-8").splitlines() if line.strip()][-LOG_TAIL_LINES:]
-        if tail:
-            lines.append("")
-            lines.append("训练笔录（含未戴表/自述跑步，最近几条）：")
-            lines.extend(tail)
+    # 口述表里那些没有手表跑步记录的日子（未戴表 / 自述 / 力量课），单独列出来
+    watch_days = {run["day"] for run in runs}
+    unsynced = [day for day in sorted(log_by_day) if day >= first_monday and day not in watch_days]
+    if unsynced or legacy_lines:
+        lines.append("")
+        lines.append("口述但手表没有对应跑步记录（未戴表 / 力量课 / 其他训练）：")
+        for day in unsynced:
+            lines.append(f"- {day.isoformat()}：{'；'.join(log_by_day[day])}")
+        tail = legacy_lines[-LOG_TAIL_LINES:]
+        lines.extend(tail)
 
     if conn is not None:
         conn.close()

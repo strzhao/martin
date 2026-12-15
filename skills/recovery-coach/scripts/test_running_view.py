@@ -151,6 +151,27 @@ class RunningViewTest(unittest.TestCase):
         self.assertIn("VO2max 最新 41.5", text)
         self.assertIn("晨跑 4km（自述，未戴表）", text)
 
+    def test_structured_training_log_merges_into_runs(self) -> None:
+        build_db(self.db)
+        self.log.write_text(
+            "# 训练记录\n\n## 口述记录\n\n| 日期 | 类型 | 时长 | 距离 | RPE | 腿感 | 疼痛 | 跑姿焦点 | 备注 |\n"
+            "|---|---|---|---|---|---|---|---|---|\n"
+            "| 2026-12-11 | 跑步 | 33′ | 5.50km | 4 | 沉 | 0 | 步频 | 说整句有点吃力 |\n"
+            "| 2026-12-13 | 力量 | 25′ | — | 6 | 酸 | 0 | — | 硬拉 60kg |\n"
+            "\n## 旧记录\n\n- 2026-12-13 晨跑 4km（自述，未戴表）\n",
+            encoding="utf-8",
+        )
+        text = running_view.render(4, UNTIL, self.db, self.ledger, self.log, now=NOW)
+        # 12-11 那次跑的行尾并上了他的口述
+        self.assertIn("| 12-11 周五 08:00 | 33′ | 5.50km(⚠+22%) | 6′00″ | 148/166 | 144→164(+20) | 1.12 | 155(-10)/108cm | ↘22 | 7h15 | RPE4·沉·痛0·焦点:步频（说整句有点吃力） |", text)
+        # 12-13 的力量课没有手表跑步记录，单独列出；旧体散文行仍显示
+        self.assertIn("口述但手表没有对应跑步记录", text)
+        self.assertIn("- 2026-12-13：RPE6·酸·痛0（硬拉 60kg）", text)
+        self.assertIn("晨跑 4km（自述，未戴表）", text)
+        # 12-10 那次没口述，口述格为 —
+        self.assertIn("| 12-10 周四 08:00 | 30′(+停5′) | 4.50km(⚠+12%) | 6′40″ | 155/160 |", text)
+        self.assertIn("| ↘15 | — | — |", text)
+
     def test_30d_spike_thresholds_and_window(self) -> None:
         base_dt = datetime(2026, 12, 10, 8, 0, tzinfo=LOCAL)
         all_runs = [
