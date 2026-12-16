@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>验收预览 · 桐庐必吃榜四人餐284，我们又加了4个菜</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{background:#e9e9ec;font-family:-apple-system,"PingFang SC","HarmonyOS Sans SC","Helvetica Neue",sans-serif;color:#111}
+.wrap{max-width:430px;margin:0 auto}
+.hd{padding:14px 16px 6px;color:#8a8a8e;font-size:12px;line-height:1.6}
+.hd b{color:#ff6633}
+h2.sec{font-size:13px;color:#666;font-weight:600;padding:14px 16px 8px}
+/* feed */
+.feed{background:#fff;padding:6px 5px 10px;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.card .cv{position:relative;width:100%;aspect-ratio:3/4;background:#eee;overflow:hidden}
+.card .cv img{width:100%;height:100%;object-fit:cover;display:block}
+.card .cat{position:absolute;left:6px;top:6px;background:rgba(255,255,255,.9);color:#333;font-size:10px;padding:1px 6px;border-radius:3px}
+.card h3{font-size:16px;line-height:1.35;font-weight:500;padding:7px 3px 0;color:#111;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .au{display:flex;align-items:center;gap:5px;padding:7px 3px 4px;font-size:11px;color:#666}
+.card .av{width:18px;height:18px;border-radius:50%;background:#ddd;color:#777;font-size:10px;display:flex;align-items:center;justify-content:center}
+.card .lv{background:linear-gradient(90deg,#8a5cff,#b08cff);color:#fff;font-size:9px;padding:0 4px;border-radius:6px;line-height:14px}
+.card .lk{margin-left:auto;display:flex;align-items:center;gap:3px;color:#333}
+.card .lk svg{width:15px;height:15px}
+.ab{display:flex;justify-content:space-between;padding:0 6px 4px;font-size:11px;color:#999}
+/* detail */
+.app{background:#fff;position:relative;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+.sb{height:30px;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:13px;font-weight:600;color:#111}
+.sb .r{display:flex;gap:5px;align-items:center}
+.sb i{display:inline-block;width:14px;height:8px;border:1px solid #111;border-radius:2px}
+.bar{height:60px;display:flex;align-items:center;padding:0 12px;gap:10px}
+.bar .bk svg{width:22px;height:22px}
+.bar .av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#ffb56b,#ff8c42);color:#fff;font-size:14px;display:flex;align-items:center;justify-content:center}
+.bar .nm{font-size:16px;font-weight:600;line-height:1.1}
+.badge{display:inline-flex;align-items:center;margin-top:3px;border-radius:4px;overflow:hidden;font-size:9px;line-height:14px;background:linear-gradient(90deg,#a98bff,#c9b6ff);color:#fff}
+.badge i{font-style:normal;background:#7b5cff;padding:0 4px}
+.badge s{text-decoration:none;padding:0 4px}
+.bar .sh{margin-left:auto} .bar .sh svg{width:22px;height:22px}
+.bar .more{margin-left:14px;font-size:22px;font-weight:700;line-height:1;letter-spacing:1px}
+.viewer{position:relative;background:#000}
+.slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;aspect-ratio:3/4}
+.slides img{width:100%;flex:0 0 100%;scroll-snap-align:center;object-fit:cover;display:block}
+.cnt{position:absolute;right:10px;top:10px;background:rgba(0,0,0,.45);color:#fff;font-size:12px;padding:1px 7px;border-radius:10px}
+.dots{position:absolute;left:0;right:0;bottom:9px;display:flex;justify-content:center;gap:5px}
+.dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.75)} .dots i.on{background:#ff6633}
+.poi{display:inline-flex;align-items:center;gap:3px;margin:12px 0 0 16px;background:#f4f4f5;color:#333;font-size:13px;padding:3px 8px;border-radius:4px}
+.poi svg{width:12px;height:12px}
+h1.t{font-size:18px;font-weight:600;line-height:1.4;padding:12px 16px 0;color:#111}
+.body{padding:10px 16px 0;font-size:16px;line-height:1.85;color:#222;white-space:pre-wrap;word-break:break-word}
+.tp{color:#3b7cf6}
+.store{margin:16px 12px 0;background:#fff;border-radius:8px;box-shadow:0 1px 8px rgba(0,0,0,.08);padding:12px}
+.st1{display:flex;gap:10px}
+.st1 img{width:64px;height:64px;border-radius:6px;object-fit:cover}
+.st1 .n{font-size:15px;font-weight:600;line-height:1.3} .st1 .n small{font-size:12px;color:#888;font-weight:400}
+.stars{display:flex;align-items:center;gap:4px;margin-top:5px;font-size:12px;color:#888}
+.stars b{color:#ff6633;font-size:13px} .stars .st{color:#ff6633;letter-spacing:-1px;font-size:13px}
+.rank{display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-size:12px;color:#c77a2b}
+.rank i{font-style:normal;background:#ffb36b;color:#fff;font-size:10px;padding:0 3px;border-radius:2px}
+.rank s{text-decoration:none;background:#fff1e3;padding:1px 5px;border-radius:2px}
+.st1 .fav{margin-left:auto;text-align:center;color:#666;font-size:11px} .st1 .fav svg{width:22px;height:22px;display:block;margin:4px auto 0}
+.offer{display:flex;align-items:center;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid #f0f0f0;font-size:13px;color:#333}
+.offer i{font-style:normal;color:#ff6633;font-size:12px} .offer em{font-style:normal;background:#ffe9dc;color:#ff6633;font-size:11px;padding:0 4px;border-radius:2px}
+.offer .ar{margin-left:auto;color:#999}
+.rel{padding:18px 0 8px;text-align:center;font-size:15px;font-weight:600}
+.cta{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;background:#fff;border-top:.5px solid #eee;display:flex;align-items:center;gap:14px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));z-index:5}
+.cta .in{flex:1;background:#f4f4f5;border-radius:18px;color:#999;font-size:15px;padding:9px 14px}
+.cta .a{display:flex;align-items:center;gap:4px;color:#111;font-size:14px} .cta svg{width:24px;height:24px}
+/* notes */
+.notes{background:#fff;margin-top:10px;padding:4px 16px 22px;font-size:14px;line-height:1.75;color:#333}
+.notes h4{font-size:14px;margin:12px 0 4px}
+.notes li{margin-left:18px;margin-bottom:4px}
+.notes .old a{color:#3b7cf6}
+.meta{padding:12px 16px 0;font-size:13px;color:#999} .meta .ai{margin-left:10px}
+.views{padding:6px 16px 0;font-size:13px;color:#999}
+</style></head><body><div class="wrap">
+<div class="hd">📝 验收预览 · 按真机截图还原点评笔记版式 · <b>已于 2026-12-16 11:37 发布</b>（<a href="https://m.dianping.com/feeddetail/555481797" style="color:#3b7cf6">打开笔记</a>）。下面是发布时的内容留档。。第一块是信息流双列卡片（封面 A/B 二选一），第二块是详情页。</div>
+<h2 class="sec">① 信息流里的样子（卡片宽度 = 真实半屏）</h2>
+<div class="feed"><div class="card"><div class="cv"><img src="img/01_cover_A.jpg" alt=""><span class="cat">美食</span></div><h3>桐庐必吃榜四人餐284，我们又加了4个菜</h3><div class="au"><span class="av">熊</span>小熊食记<span class="lv">Lv13</span><span class="lk"><svg viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8"><path d="M12 20s-7-4.4-7-9.5A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.5C19 15.6 12 20 12 20z"/></svg>0</span></div></div><div class="card"><div class="cv"><img src="img/01_cover_B.jpg" alt=""><span class="cat">美食</span></div><h3>桐庐必吃榜四人餐284，我们又加了4个菜</h3><div class="au"><span class="av">熊</span>小熊食记<span class="lv">Lv13</span><span class="lk"><svg viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="1.8"><path d="M12 20s-7-4.4-7-9.5A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.5C19 15.6 12 20 12 20z"/></svg>0</span></div></div></div>
+<div class="ab"><span>封面 A：杂鱼锅仔特写（招牌菜）</span><span>封面 B：卤鸭特写</span></div>
+<h2 class="sec">② 详情页（封面 A）</h2>
+<div class="app">
+<div class="sb"><span>00:30</span><span class="r"><i></i><i></i><i></i></span></div>
+<div class="bar"><span class="bk"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></span>
+<span class="av">熊</span><span><div class="nm">小熊食记</div><span class="badge"><i>Lv13</i><s>生活家</s></span></span>
+<span class="sh"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6"/><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/></svg></span><span class="more">···</span></div>
+<div class="viewer"><div class="slides" id="sl"><img src="img/01_cover_A.jpg" alt=""><img src="img/01_cover_B.jpg" alt=""><img src="img/04_zhu_gan.jpg" alt=""><img src="img/06_sheng_chao_ji.jpg" alt=""><img src="img/07_dou_fu.jpg" alt=""><img src="img/08_xiao_su_rou.jpg" alt=""><img src="img/09_shi_shu.jpg" alt=""><img src="img/11_tuan_gou.jpg" alt=""><img src="img/12_bill.jpg" alt=""></div><div class="cnt"><span id="cur">1</span>/9</div><div class="dots" id="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<div class="poi"><svg viewBox="0 0 24 24" fill="#333"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>随园食单·好食材做老味道 · 4.7星</div>
+<h1 class="t">桐庐必吃榜四人餐284，我们又加了4个菜</h1>
+<div class="body">桐庐这家必吃榜，团购还能打7.6折
+4个人买的4-5人餐284，里面有杂鱼锅仔、生炒鸡、卤鸭、豆腐煲和时蔬
+另外又单点了4个菜
+
+✔️杂鱼锅仔 必点
+鱼很新鲜，味道复合，分量也大
+小白条炸得酥到连骨都能吃
+小溪鱼刺多本来最麻烦，这家处理得很好，见手艺
+
+✔️臭豆腐炒辣椒 很推荐
+臭豆腐很香很嫩，和辣椒一起炒，味道很复合
+
+✔️爆炒猪肝 推荐
+火候很好，稍微偏甜口一点
+
+✔️招牌卤鸭 推荐
+辣口的，很好吃
+
+整体没有一个菜出错，环境细节也好
+不愧是必吃榜，下次来再试别的菜
+
+📍晚上只开到8点，想去别太晚，团购周末也能用 <span class="tp">#杭州美食</span> <span class="tp">#桐庐美食</span> <span class="tp">#必吃榜</span> <span class="tp">#桐庐探店</span></div>
+<div class="store"><div class="st1"><img src="img/store_thumb.jpg" alt=""><div><div class="n">随园食单·好食材做老味道</div>
+<div class="stars"><span class="st">★★★★☆</span><b>4.7</b><span>1963条</span><span>浙菜</span></div>
+<span class="rank"><i>榜</i><s>必吃榜 2026年上榜餐厅</s></span></div><div class="fav"><svg viewBox="0 0 24 24" fill="none" stroke="#666" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/></svg></div></div>
+<div class="offer"><span>出片点 · 小院</span><span class="ar">›</span></div></div>
+<div class="meta">刚刚 浙江 <span class="ai">ⓘ 作者声明：含有AI生成内容</span></div>
+<div class="views">👁 浏览 0</div>
+<div class="rel">相关推荐</div>
+</div>
+<div class="cta"><div class="in">真实发声，言之有物</div>
+<span class="a"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8"><path d="M12 20s-7-4.4-7-9.5A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.5C19 15.6 12 20 12 20z"/></svg>0</span>
+<span class="a"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/></svg>0</span>
+<span class="a"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>0</span></div>
+<div class="notes"><h4>验收结果（2026-12-16 上午）</h4><li>用户验收通过，并定规矩：「都你自己决策就可以，缺乏信息的也不要杜撰，宁可不说明这部分就好了。」</li><li>加菜金额是否实付没有实证 → 正文删掉「136」和「人均一百出头」，只保留「另外又单点了4个菜」。</li><li>第 3 张图（疑为尖椒臭豆腐）身份没能确认 → 不放进图集，图集 9 张；发评价时同样没用这张。</li><li>发布后在店页复核：营业时间 11:00-14:00, 16:00-20:00；4-5 人餐团购详情页 ¥282·7.6折，周一至周日可用——笔记里的说法都成立。</li><h4>和已发布评价的差别</h4>评价写的是 4 道菜的打分（260 字、4 张图）。笔记的角度是「怎么买、加了什么菜、几点关门」，4 道菜各留一两句结论，208 字、9 张图。<h4>备选标题</h4><li>桐庐必吃榜吃了9个菜，一个都没出错</li><p class="old" style="margin-top:10px;color:#888">对照：<a href="https://d.stringzhao.life/UiNJpzV1/">上一版（被否的蔡叔草稿）</a></p></div>
+</div>
+<script>
+const s=document.getElementById('sl'),c=document.getElementById('cur'),d=document.getElementById('dots');
+s.addEventListener('scroll',()=>{const i=Math.round(s.scrollLeft/s.clientWidth);c.textContent=Math.min(i+1,9);[...d.children].forEach((x,j)=>x.className=j===i?'on':'');});
+</script></body></html>

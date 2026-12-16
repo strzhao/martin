@@ -1,0 +1,120 @@
+{
+ "src_dir": "/Volumes/stringzhao_主空间/大众点评/2026-12-13_晚餐_随园食单(杭州桐庐)_¥4-5人餐284",
+ "cache": "/tmp/dn-sys/full",
+ "outputs": [
+  {
+   "name": "01_cover_B",
+   "file": "IMG_20261213_185415.heic",
+   "center": [
+    0.6,
+    0.57
+   ],
+   "h": 0.8
+  },
+  {
+   "name": "01_cover_A",
+   "file": "IMG_20261213_190526.heic",
+   "center": [
+    0.42,
+    0.56
+   ],
+   "h": 0.78
+  },
+  {
+   "name": "02_za_yu",
+   "file": "IMG_20261213_190526.heic",
+   "center": [
+    0.42,
+    0.56
+   ],
+   "h": 0.78
+  },
+  {
+   "name": "03_chou_tofu",
+   "file": "IMG_20261213_185736.heic",
+   "center": [
+    0.5,
+    0.64
+   ],
+   "h": 0.86
+  },
+  {
+   "name": "04_zhu_gan",
+   "file": "IMG_20261213_185634.heic",
+   "center": [
+    0.66,
+    0.62
+   ],
+   "h": 0.78
+  },
+  {
+   "name": "05_lu_ya",
+   "file": "IMG_20261213_185415.heic",
+   "center": [
+    0.6,
+    0.57
+   ],
+   "h": 0.8
+  },
+  {
+   "name": "06_sheng_chao_ji",
+   "file": "IMG_20261213_190331.heic",
+   "center": [
+    0.52,
+    0.72
+   ],
+   "h": 0.66
+  },
+  {
+   "name": "07_dou_fu",
+   "file": "IMG_20261213_185549.heic",
+   "center": [
+    0.5,
+    0.65
+   ],
+   "h": 0.72
+  },
+  {
+   "name": "08_xiao_su_rou",
+   "file": "IMG_20261213_191534.heic",
+   "center": [
+    0.55,
+    0.68
+   ],
+   "h": 0.74
+  },
+  {
+   "name": "09_shi_shu",
+   "file": "IMG_20261213_185417.heic",
+   "center": [
+    0.5,
+    0.52
+   ],
+   "h": 0.9
+  },
+  {
+   "name": "11_tuan_gou",
+   "file": "screenshot_20261213_185157_com.sankuai.dianping.jpg",
+   "box": [
+    0.0,
+    0.058,
+    1.0,
+    0.893
+   ],
+   "enhance": false,
+   "pad": true
+  },
+  {
+   "name": "12_bill",
+   "file": "screenshot_20261213_191008_com.sankuai.dianping.jpg",
+   "box": [
+    0.0,
+    0.15,
+    1.0,
+    0.8815
+   ],
+   "enhance": false,
+   "pad": true
+  }
+ ]
+}

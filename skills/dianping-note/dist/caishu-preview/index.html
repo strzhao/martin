@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>笔记预览 · 蔡叔亚洲饭店（验收用，非真实发布）</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { background:#e8e8e8; font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif; color:#222; }
+  .phone { max-width:420px; margin:0 auto; background:#fff; min-height:100vh; position:relative; }
+  .banner { background:repeating-linear-gradient(45deg,#fff7e8,#fff7e8 12px,#fff 12px,#fff 24px); color:#b26a00; font-size:12px; text-align:center; padding:7px 12px; border-bottom:1px solid #ffe3b3; }
+  .nav { display:flex; align-items:center; gap:10px; padding:10px 14px; position:sticky; top:0; background:#fff; z-index:9; border-bottom:.5px solid #eee; }
+  .nav .back { font-size:20px; color:#333; }
+  .nav .avatar { width:38px; height:38px; border-radius:50%; background:linear-gradient(135deg,#ffb56b,#ff8c42); display:flex; align-items:center; justify-content:center; color:#fff; font-size:18px; }
+  .nav .who { flex:1; }
+  .nav .who b { font-size:15px; }
+  .nav .who .lv { display:inline-block; background:linear-gradient(90deg,#7f5bff,#a58bff); color:#fff; font-size:10px; border-radius:8px; padding:1px 7px; margin-left:5px; vertical-align:2px; }
+  .nav .who .sub { font-size:11px; color:#999; }
+  .nav .follow { border:1px solid #ff6633; color:#ff6633; font-size:13px; border-radius:16px; padding:5px 16px; }
+  .gallery { position:relative; background:#111; }
+  .slides { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; }
+  .slides img { width:100%; flex:0 0 100%; scroll-snap-align:center; display:block; }
+  .cover-wrap { position:relative; flex:0 0 100%; scroll-snap-align:center; }
+  .cover-wrap img { width:100%; display:block; }
+  .cover-overlay { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:flex-end; padding:18px 16px 22px; background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.38)); }
+  .cover-title { color:#fff; font-size:30px; font-weight:900; line-height:1.25; text-align:center; text-shadow:0 0 4px #000,2px 2px 0 #000,-2px 2px 0 #000,2px -2px 0 #000,-2px -2px 0 #000,0 3px 6px rgba(0,0,0,.6); }
+  .cover-facts { margin-top:12px; align-self:center; background:rgba(255,244,214,.95); border-radius:10px; padding:8px 14px; font-size:13px; line-height:1.75; color:#5a3b00; font-weight:600; }
+  .dots { position:absolute; bottom:10px; left:0; right:0; text-align:center; font-size:0; }
+  .dots i { display:inline-block; width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,.5); margin:0 3px; }
+  .dots i.on { background:#ff6633; }
+  .poi { display:flex; align-items:center; gap:8px; margin:12px 14px 0; background:#f6f6f6; border-radius:10px; padding:9px 12px; font-size:13px; }
+  .poi .pin { color:#ff6633; }
+  .poi b { font-weight:600; }
+  .poi .star { color:#999; }
+  .poi .arrow { margin-left:auto; color:#ccc; }
+  .title { font-size:20px; font-weight:800; line-height:1.4; padding:12px 16px 0; }
+  .body { padding:10px 16px 4px; font-size:15.5px; line-height:1.85; color:#333; }
+  .body p { margin-bottom:12px; }
+  .body h3 { font-size:15.5px; margin:16px 0 8px; color:#111; }
+  .tags { padding:4px 16px 8px; }
+  .tags span { display:inline-block; color:#ff6633; background:#fff4ec; font-size:13px; border-radius:14px; padding:4px 12px; margin:4px 6px 4px 0; }
+  .meta { padding:2px 16px 14px; color:#999; font-size:12px; }
+  .actionbar { position:sticky; bottom:0; background:#fff; border-top:.5px solid #eee; display:flex; align-items:center; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); gap:8px; }
+  .actionbar .comment-box { flex:1; background:#f4f4f4; border-radius:18px; color:#aaa; font-size:13px; padding:8px 14px; }
+  .actionbar .act { text-align:center; color:#555; font-size:12px; min-width:44px; }
+  .actionbar .act .ico { font-size:20px; display:block; }
+  .disclaimer { padding:14px 16px calc(20px + env(safe-area-inset-bottom)); text-align:center; color:#bbb; font-size:11px; line-height:1.6; background:#fff; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="banner">📝 验收预览 · 模拟点评笔记详情页样式 · 未真实发布</div>
+
+  <div class="nav">
+    <span class="back">‹</span>
+    <div class="avatar">熊</div>
+    <div class="who"><b>小熊食记</b><span class="lv">Lv5</span><div class="sub">粉丝 33 · 杭州</div></div>
+    <span class="follow">关注</span>
+    <span style="color:#999">⤴</span>
+  </div>
+
+  <div class="gallery">
+    <div class="slides" id="slides">
+      <div class="cover-wrap">
+        <img src="img/cover-crab.jpg" alt="新加坡黑胡椒香茅炒蟹">
+        <div class="cover-overlay">
+          <div class="cover-title">一店吃三国<br>照着点不踩雷</div>
+          <div class="cover-facts">人均：98（团购）　必点：黑胡椒炒蟹<br>避雷：三文鱼塔塔　亮点：新·滇·台一桌</div>
+        </div>
+      </div>
+      <img src="img/fish.jpg" alt="傣味椒麻炝锅鱼">
+      <img src="img/rice.jpg" alt="台湾黑金卤肉饭">
+      <img src="img/beef.jpg" alt="脆皮小牛肉">
+      <img src="img/mango.jpg" alt="杨枝甘露">
+      <img src="img/tofu.jpg" alt="黑糖豆花">
+    </div>
+    <div class="dots" id="dots"></div>
+  </div>
+
+  <div class="poi"><span class="pin">📍</span><b>蔡叔·亚洲饭店·私房小馆(山泽里店)</b><span class="star">· 4.2星</span><span class="arrow">›</span></div>
+
+  <div class="title">一家店吃遍新加坡云南台湾，照这个点不踩雷</div>
+
+  <div class="body">
+    <p>中午在滨江纠结吃什么，翻到一家叫「蔡叔·亚洲饭店」的小馆——新加坡、云南、台湾三个地方的菜挤在同一张菜单上，抱着"一店吃三国"的好奇去了，结果有三道菜让我记到现在。</p>
+
+    <h3>一店吃三国</h3>
+    <p>菜单是真的杂：新加坡风味的黑胡椒香茅炒蟹、傣味的椒麻炝锅鱼、台湾的黑金卤肉饭，中间还穿插着创意小菜。本来担心这种"大杂烩"啥都做不精，实际三道主力菜都站得住。</p>
+
+    <h3>照着点不踩雷</h3>
+    <p>黑胡椒香茅炒蟹，上桌香气先到，黑胡椒混着香茅味特别冲，蟹肉饱满，酱汁连壳边都入了味。傣味椒麻炝锅鱼，鱼皮炸得金黄，铺满紫苏和红椒，浇一勺热油激一下再上桌，辣、香、鲜一层层往外冒。黑金卤肉饭看着朴素，肉燥油亮亮地盖在饭上，酱汁渗进米饭，拌开吃很香，配颗卤蛋正好。</p>
+    <p>两个雷也帮大家排了：三文鱼塔塔，三文鱼丁、脆底、酱汁各管各的，没融到一起；小青龙烧豆面，龙虾钳个头不小但鲜味没吃出来，价格摆在那不太值。点单跳过就行。</p>
+
+    <h3>实用信息</h3>
+    <p>店在滨江山泽里，团购套餐人均百来块。环境不错，服务正常。适合两三个朋友想换口味的时候去；追求极致性价比的可能觉得偏贵，海鲜类点之前想清楚。我们那顿还有几道正常水准的菜（脆皮小牛肉、头抽炒鸡枞菌这些），不难吃但没记忆点——把预算留给三道主力就对了。</p>
+    <p>你们还知道哪家"菜系杂却能都做好"的店？</p>
+  </div>
+
+  <div class="tags">
+    <span>#杭州美食</span><span>#滨江探店</span><span>#亚洲菜</span><span>#黑胡椒炒蟹</span><span>#点单攻略</span>
+  </div>
+  <div class="meta">编辑于 12-15 · 杭州 · 预览示意</div>
+
+  <div class="actionbar">
+    <div class="comment-box">真实发声，言之有物…</div>
+    <div class="act"><span class="ico">🤍</span>0</div>
+    <div class="act"><span class="ico">☆</span>0</div>
+    <div class="act"><span class="ico">💬</span>0</div>
+  </div>
+
+  <div class="disclaimer">
+    本页为 dianping-note skill 产出验收预览：样式模拟大众点评笔记详情页，<br>
+    内容与图片来自 2026-09-02 蔡叔亚洲饭店真实探店素材，未在点评发布任何内容。
+  </div>
+</div>
+
+<script>
+  const slides = document.getElementById('slides');
+  const dots = document.getElementById('dots');
+  const count = slides.children.length;
+  for (let i = 0; i < count; i++) { const d = document.createElement('i'); if (i===0) d.className='on'; dots.appendChild(d); }
+  slides.addEventListener('scroll', () => {
+    const i = Math.round(slides.scrollLeft / slides.clientWidth);
+    [...dots.children].forEach((d, j) => d.className = j === Math.min(i, count-1) ? 'on' : '');
+  });
+</script>
+</body>
+</html>
