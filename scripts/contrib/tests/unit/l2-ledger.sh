@@ -297,5 +297,68 @@ assert_exit 0 $? "notify.sh 不可达 → 仍 exit 0（投影失败不回滚权�
 assert_eq "$(( $(ledger_lines) - before ))" "1" "台账照旧落账"
 mv "$SB_ROOT/scripts/contrib/notify.sh.hidden" "$SB_ROOT/scripts/contrib/notify.sh"
 
+# ---------------- ⑤ --domain 域列与多仓上游 remote 护栏（2026-12-14） ----------------
+col2_of_last() { tail -1 "$LEDGER" | awk -F' \\| ' '{ print $2 }'; }
+
+t_case "record --domain：显式 agent-device-contrib 落第 2 列，非法域 fail-closed，缺省仍 hermes-contrib"
+before="$(ledger_lines)"
+sb_l2 record --kind other --issue 5591 --channel "realtime" --domain agent-device-contrib \
+  --approval "发" --branch "callstack/agent-device#5591" \
+  --url "https://github.com/callstack/agent-device/issues/5591" \
+  --summary "design issue #5591" >/dev/null
+assert_exit 0 $? "合法 --domain agent-device-contrib → exit 0"
+assert_eq "$(( $(ledger_lines) - before ))" "1" "台账 +1"
+assert_eq "$(col2_of_last)" "agent-device-contrib" "第 2 列落 agent-device-contrib"
+assert_eq "$(tail -1 "$LEDGER" | awk -F'[|]' '{ print NF }')" "5" "仍为 5 列"
+before="$(ledger_lines)"
+sb_l2 record --kind other --issue 5592 --channel "realtime" --domain bogus-domain \
+  --approval "发" --branch "bogus/1" >/dev/null
+assert_exit 2 $? "未知 --domain → exit 2（fail-closed）"
+sb_l2 record --kind other --issue 5592 --channel "realtime" --domain "" \
+  --approval "发" --branch "bogus/2" >/dev/null
+assert_exit 2 $? "显式空 --domain \"\" → exit 2（fail-closed）"
+assert_eq "$(ledger_lines)" "$before" "非法域零写入"
+
+t_case "record 未传 --domain + 非 hermes-agent URL：照常落缺省域但 stderr 提醒；hermes-agent URL 静默"
+before="$(ledger_lines)"
+sb_l2 record --kind other --issue 5593 --channel "realtime" \
+  --approval "发" --branch "callstack/agent-device#5593" \
+  --url "https://github.com/callstack/agent-device/issues/5593" >/dev/null
+assert_exit 0 $? "未传 --domain 兼容旧调用 → exit 0"
+assert_eq "$(( $(ledger_lines) - before ))" "1" "台账 +1"
+assert_eq "$(col2_of_last)" "hermes-contrib" "未传 --domain 缺省落 hermes-contrib"
+assert_contains "$(sb_out)" "callstack/agent-device" "stderr 提醒目标非 hermes-agent 仓"
+sb_l2 record --kind evidence --issue 169999 --channel "realtime" \
+  --approval "发" --branch "hermes/clean-warn-check" \
+  --url "https://github.com/NousResearch/hermes-agent/issues/169999" >/dev/null
+assert_exit 0 $? "hermes-agent URL → exit 0"
+assert_not_contains "$(sb_out)" "WARNING --url" "hermes-agent URL 不误报域不匹配"
+
+t_case "publish 非默认仓：缺 --domain 拒；指向目标上游仓（https/ssh）的 remote 拒；fork 放行并落域列"
+: >"$CALLS"
+before="$(ledger_lines)"
+sb_run -e "STUB_GIT_REMOTE_URL=git@github.com:strzhao/agent-device-upstream.git" \
+  "bash \"\$MARTIN_DIR/$L2_REL\" publish --worktree \"$WORKTREE\" --branch forge/ad-nodom --title T --repo callstack/agent-device --approval 批" >/dev/null
+assert_exit 2 $? "非默认仓缺 --domain → exit 2"
+assert_eq "$(git_calls)" "0" "缺 --domain 零 git 调用"
+assert_eq "$(stub_count gh)" "0" "缺 --domain 零 gh 调用"
+sb_run -e "STUB_GIT_REMOTE_URL=https://github.com/callstack/agent-device.git" \
+  "bash \"\$MARTIN_DIR/$L2_REL\" publish --worktree \"$WORKTREE\" --branch forge/ad-up1 --title T --repo callstack/agent-device --domain agent-device-contrib --approval 批" >/dev/null
+assert_exit 2 $? "https 目标上游 remote → exit 2"
+sb_run -e "STUB_GIT_REMOTE_URL=git@github.com:callstack/agent-device.git" \
+  "bash \"\$MARTIN_DIR/$L2_REL\" publish --worktree \"$WORKTREE\" --branch forge/ad-up2 --title T --repo callstack/agent-device --domain agent-device-contrib --approval 批" >/dev/null
+assert_exit 2 $? "ssh 目标上游 remote → exit 2"
+assert_eq "$(grep -c ' push ' "$CALLS" 2>/dev/null || true)" "0" "上游 remote 零 push"
+assert_eq "$(ledger_lines)" "$before" "全部拒绝零落账"
+
+sb_run -e "STUB_GIT_REMOTE_URL=git@github.com:strzhao/agent-device-upstream.git" \
+  -e "STUB_GH_PR_CREATE_URL=https://github.com/callstack/agent-device/pull/5600" \
+  "bash \"\$MARTIN_DIR/$L2_REL\" publish --worktree \"$WORKTREE\" --branch forge/ad-ok --title T --repo callstack/agent-device --domain agent-device-contrib --approval 批" >/dev/null
+assert_exit 0 $? "agent-device fork publish → exit 0"
+assert_eq "$(( $(ledger_lines) - before ))" "1" "台账 +1"
+assert_eq "$(col2_of_last)" "agent-device-contrib" "publish 第 2 列落 agent-device-contrib"
+assert_file_contains "$LEDGER" "callstack/agent-device/pull/5600" "PR URL 入账"
+assert_eq "$(grep -c ' push ' "$CALLS" 2>/dev/null || true)" "1" "恰 push 1 次"
+
 sb_cleanup
 t_finish

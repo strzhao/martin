@@ -14,6 +14,7 @@
 
 - `get_sleep_report`：某个「醒来日」的全部睡眠段，含碎片睡眠和小睡。早班看昨夜：`timezone: "Asia/Shanghai"`，`local_date` 传**今天**（醒来那天就是今天），或直接省略（默认 = 查询时刻的本地今天）；`include_intervals: false`。
 - `get_latest_sleep_period`：某个时刻之前最近的一段睡眠。参数 `timezone` + `reference_time`（UTC 时刻）。
+- **清晨取数空结果的兜底**：早晨他已醒、手机还没把夜间段同步成「今晨结束」时，`get_sleep_report(local_date=今天)` 返回 `no_eligible_periods`——这是进行中的会话被排除，不是断流，别就此说「没数据」。改调 `get_latest_sleep_period`（`reference_time` = 当前 UTC 时刻），捞最近一段已完成的过夜睡眠；核对其 `local_start/local_end` 覆盖昨晚到今晨，就当昨夜数据用。
 
 ## 恢复与活动指标
 
@@ -35,6 +36,18 @@
 ## 指标码
 
 采集端会增减指标，以 `list_synced_metrics` 的实时结果为准。睡眠是会话不是样本，不在 `get_timeseries` 里。
+
+新增体能与环境指标（2026-12 起接入 Soma App，首次同步需在手机端确认授权）：
+
+| 指标码 | 单位 | 用法与口径注意 |
+|---|---|---|
+| `vo2_max` | `mL/kg/min` | 心肺适能估算，**只看月级趋势**；Apple Watch 绝对值系统性低估约 5–6，别拿单次绝对值给水平贴标签 |
+| `walking_heart_rate_average` | `count/min` | 步行平均心率，被动有氧效率线索，看同人周/月趋势 |
+| `heart_rate_recovery_one_minute` | `count/min` | 手表原生记录的运动后 1 分钟心率回落，周视图优先用它 |
+| `time_in_daylight` | `minutes` | 户外日照时长（日求和），服务夜猫子节律锚定与晨跑场景 |
+| `sleeping_breathing_disturbances` | `count` | 夜间呼吸扰动（iOS 18+），周级趋势用于排查「睡够仍犯困」 |
+| `headphone_audio_exposure` | `dBASPL` | 耳机音量暴露，周检项（持续 ≥80 dBA 提醒护耳） |
+| `environmental_audio_exposure` | `dBASPL` | 环境噪音暴露 |
 
 ## 直查 receiver SQLite（MCP 工具覆盖不到时）
 

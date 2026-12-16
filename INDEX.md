@@ -21,6 +21,7 @@
 |---|---|---|
 | [harness-engineering-principles.md](harness-engineering-principles.md) | 10 条通用原则 + 27 反模式 + 14 子系统速查；正交架构/模型不可靠/软契约/context 经济 | **改 hermes 任何子系统前** |
 | [hermes-contribution.md](hermes-contribution.md) | 上游共建打法：合入画像、review-first 策略主轴 2.0、salvage 流程、sweeper 红线 | **参与 hermes-agent 共建前** |
+| [agent-device-contribution.md](agent-device-contribution.md) | callstack/agent-device 上游共建手册：三仓拓扑、Group C design-first 与维护者尺度、PR 质量闸 8 项、scrub 红线、v1 手动通道 | **参与 callstack/agent-device 共建前** |
 | [hermes-contribution-direct-api-call-heartbeat.md](hermes-contribution-direct-api-call-heartbeat.md) | direct_api_call 心跳贡献草稿（issue-first 模板案例） | 处理该 PR / 找 issue-first 范例时 |
 | [hermes-observability-guide.md](hermes-observability-guide.md) | 本地观测栈消费指南：`hermes forensics summary` 30 秒入口、症状→命令决策树、日志路由表 | **排查 hermes 异常前** |
 | [hermes-observability-audit.md](hermes-observability-audit.md) | 可观测性缺口审计（2026-08-23）：取证能力地图 + 上游 issue 版图 | 找可观测性贡献弹药时 |
