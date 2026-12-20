@@ -16,6 +16,8 @@
 #   ④ gate②：rq 活跃项（seeded ready-queue）→ rq_active 触发
 #   ⑤ x 形时刻容错（HH:Mx 上界归一，t_a49fa51e 班实证）：09:0x/23:5x 尾行必须被听到
 #      （上界归一 0x→09/5x→59；[0-5]x 之外的 6x-9x 垃圾仍拒）；well-formed 行为零回归
+#   ⑥ gate⑦ provider 注册表漂移（2026-12-20 t_36c44b73）：profile 指针漂移/fallback 漂移触发、
+#      干净族静默、垃圾 yaml fail-open 跳过、无 registry 跳过、违例按 config 计数
 # 沙箱：每用例 sb_new 全新沙箱；journal/gate_state/rq 全在沙箱内；date stub 透传 date -j -f；
 #   hermes stub 经 STUB_KANBAN_LIST_RAW 注入中文看板文本。生产零触达。
 set -uo pipefail
@@ -107,7 +109,7 @@ assert_contains "$OUT" "journal_tail_recent" "marker in rationale must not exclu
 # ---------- ③ gate③④ CJK 看板行 ----------
 t_case "gate③: CJK triage/ready lines counted"
 sb_new >/dev/null 2>&1
-KB=$'  t_11111111  ready    [forge] 中文标题卡一 due 2026-11-24\n  t_22222222  blocked  [watch] 中文标题卡二 due 2026-11-08 08:00'
+KB=$'  t_11111111  ready    contrib [forge] 中文标题卡一 due 2026-11-24\n  t_22222222  blocked  [watch] 中文标题卡二 due 2026-11-08 08:00'
 OUT=$(sb_run -e "STUB_KANBAN_LIST_RAW=$KB" "$GATE")
 assert_contains "$OUT" "board_triage_ready=1" "CJK ready line counted"
 
@@ -194,6 +196,76 @@ sb_new >/dev/null 2>&1
 add_row "| $(xrow_at 6 0) | operator 班（6x 垃圾形） | 对象 | 理由 | 高 | <!-- s0400-shift --> |"
 OUT=$(sb_run "$GATE")
 assert_eq "$OUT" "none" "6x garbage stays rejected"
+
+# ---------- ⑥ gate⑦ provider 注册表漂移（2026-12-20 t_36c44b73） ----------
+# g7cfg <path> <provider> <registry-csv> <fallback-csv> — 产窄形状 config fixture（沙箱 home 内）
+g7cfg() {
+  mkdir -p "$(dirname "$1")"
+  python3 - "$1" "$2" "$3" "$4" <<'PYEOF'
+import sys
+path, prov, reg, fb = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+lines = ["providers:"]
+for k in [x for x in reg.split(",") if x]:
+    lines.append(f"  {k}:")
+    lines.append("    name: x")
+    lines.append("    base_url: https://example.invalid")
+    lines.append("    key_env: FAKE_KEY")
+lines.append("model:")
+lines.append(f"  provider: {prov}")
+lines.append("  default: m1")
+lines.append("fallback_providers:")
+if fb:
+    for k in fb.split(","):
+        lines.append(f"  - provider: {k}")
+        lines.append("    model: m1")
+else:
+    lines.append("  []")
+open(path, "w").write("\n".join(lines) + "\n")
+PYEOF
+}
+
+t_case "gate7: profile pointer drift fires (provider not in own registry)"
+sb_new >/dev/null 2>&1
+g7cfg "$SB_HOME/.hermes/config.yaml" "glm-flash" "glm-flash" ""
+g7cfg "$SB_HOME/.hermes/profiles/wx-echo/config.yaml" "glm-flash-string" "glm-flash-echo" ""
+OUT=$(sb_run "$GATE")
+assert_contains "$OUT" "provider_registry_drift=1" "profile pointer drift fires"
+
+t_case "gate7: top-level fallback provider drift fires"
+sb_new >/dev/null 2>&1
+g7cfg "$SB_HOME/.hermes/config.yaml" "glm-flash" "glm-flash" "ghost-provider"
+OUT=$(sb_run "$GATE")
+assert_contains "$OUT" "provider_registry_drift=1" "fallback drift fires"
+
+t_case "gate7: clean family (main + 2 profiles, valid fb) stays silent"
+sb_new >/dev/null 2>&1
+g7cfg "$SB_HOME/.hermes/config.yaml" "glm-flash" "glm-flash,glm-flash-string" ""
+g7cfg "$SB_HOME/.hermes/profiles/a/config.yaml" "glm-flash-string" "glm-flash,glm-flash-string" ""
+g7cfg "$SB_HOME/.hermes/profiles/b/config.yaml" "glm-flash" "glm-flash,glm-flash-string" "glm-flash-string"
+OUT=$(sb_run "$GATE")
+assert_eq "$OUT" "none" "clean family → none"
+
+t_case "gate7: garbage yaml among profiles fail-open skipped, sibling drift still counted"
+sb_new >/dev/null 2>&1
+mkdir -p "$SB_HOME/.hermes/profiles/broken"
+printf 'providers: [oops\n  bad yaml: :::\n' > "$SB_HOME/.hermes/profiles/broken/config.yaml"
+g7cfg "$SB_HOME/.hermes/profiles/wx-echo/config.yaml" "glm-flash-string" "glm-flash-echo" ""
+OUT=$(sb_run "$GATE")
+assert_contains "$OUT" "provider_registry_drift=1" "garbage skipped, sibling counted"
+
+t_case "gate7: config without providers registry fail-open skipped → none"
+sb_new >/dev/null 2>&1
+mkdir -p "$SB_HOME/.hermes"
+printf 'model:\n  provider: anything\n' > "$SB_HOME/.hermes/config.yaml"
+OUT=$(sb_run "$GATE")
+assert_eq "$OUT" "none" "no registry → skip → none"
+
+t_case "gate7: two drifted configs counted individually"
+sb_new >/dev/null 2>&1
+g7cfg "$SB_HOME/.hermes/profiles/x1/config.yaml" "ghost-a" "real-a" ""
+g7cfg "$SB_HOME/.hermes/profiles/x2/config.yaml" "real-b" "real-b" "ghost-b"
+OUT=$(sb_run "$GATE")
+assert_contains "$OUT" "provider_registry_drift=2" "per-config counting"
 
 # stderr 卫生：末个用例 stderr 不允许出现 Illegal byte sequence（locale 炸管道的 smoke 探针）
 t_case "stderr hygiene: no Illegal byte sequence in last run's stderr"

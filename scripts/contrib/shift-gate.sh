@@ -14,6 +14,11 @@
 #   ⑥ 盲卡传感器（2026-11-19 [fix]，t_2183ea24 盲 7 天）：停放 [watch] 卡携 watch-due token 但零
 #      合法窗（建卡 worker 漏落真机器行/只落协议散文模板）⇒ 巡检器永不能唤醒的死卡。只报数不唤醒，
 #      班次补真机器行；读失败 fail-open 静默
+#   ⑦ provider 注册表漂移传感器（2026-12-20 19:00 班 [fix] t_36c44b73，12-20 quota-storm 实证）：
+#      ~/.hermes/config.yaml + ~/.hermes/profiles/*/config.yaml 的 model.provider /
+#      fallback_providers[].provider 指向 providers: 注册表外的名字 ⇒ 认证解析失败静默降级
+#      fallback（12-20 风暴根因之一，36h ~2023 run rate_limited；wx-echo 漂移同日活体）。
+#      违例 config 数>0 即唤醒；读失败/无 PyYAML fail-open 静默
 # stall 兜底：同一 run 理由连续 GATE_STALL_TICKS 次评估不变 → 追加 -stall 后缀强制唤醒一次
 #   （输出串变化 → hash 变化 → 必唤醒；防 operator 跑过但没清掉状态时永久静默）。
 # 回退：`hermes cron edit 3e5c6e23e260 --monitor-script ""` 即回纯计划班次（上线时已演练一次）。
@@ -162,6 +167,80 @@ PYEOF
   [[ "$BLIND" =~ ^[0-9]+$ ]] || BLIND=0
   if (( BLIND > 0 )); then
     run_reason="run: watch_blind_parked=${BLIND} 停放卡携 watch-due token 但零合法窗——班次补真机器行"
+  fi
+fi
+
+# ⑦ provider 注册表漂移传感器（2026-12-20 19:00 班 [fix] t_36c44b73，12-20 quota-storm 实证）：
+#    config 家族的 model.provider / 顶层 fallback_providers[].provider 指向 providers: 注册表外
+#    的名字 = 认证解析失败静默降级 fallback（12-20 风暴根因之一：glm-flash-string 定义缺失；
+#    wx-echo 漂移同日活体实例）。违例 config 数 >0 即唤醒（只报数，对齐修复归班次）；
+#    解析用纯 stdlib 行扫描（块式 YAML 窄形状：顶层键缩进 0 / 成员缩进 2 / 列表项 "- provider:"），
+#    不依赖 PyYAML——沙箱 HOME 隔离下 user site-packages 不可用（2026-12-20 班沙箱实证），
+#    launchd 极简 PATH 同免疫；无 registry / 读失败 / 形状不符的文件 fail-open 跳过。
+if [[ -z "$run_reason" ]]; then
+  DRIFT=$(python3 - <<'PYEOF'
+import glob, os, re
+home = os.path.expanduser("~")
+paths = [os.path.join(home, ".hermes", "config.yaml")]
+paths += sorted(glob.glob(os.path.join(home, ".hermes", "profiles", "*", "config.yaml")))
+TOP_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):(?:\s*(.*))?$")
+def _clean(v):
+    v = v.split(" #", 1)[0].strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+        v = v[1:-1]
+    return v
+def scan(p):
+    """→ (registry set, model_provider str, fb list)；形状不符/读失败返回 None（fail-open 跳过）"""
+    reg, model_prov, fb = set(), "", []
+    block = None
+    try:
+        with open(p, encoding="utf-8", errors="replace") as fh:
+            for raw in fh:
+                line = raw.rstrip("\n")
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+                top = TOP_RE.match(line)
+                if top and not line[0].isspace():
+                    block = top.group(1)
+                    if block == "providers":
+                        reg = set()
+                    continue
+                indent = len(line) - len(line.lstrip(" "))
+                body = line.strip()
+                if block == "providers" and indent == 2 and body.endswith(":"):
+                    name = _clean(body[:-1])
+                    if re.fullmatch(r"[A-Za-z0-9_-]+", name):
+                        reg.add(name)
+                elif block == "model" and indent == 2 and body.startswith("provider:"):
+                    model_prov = _clean(body[len("provider:"):])
+                elif block == "fallback_providers" and body.startswith("- provider:"):
+                    fb.append(_clean(body[len("- provider:"):]))
+    except Exception:
+        return None
+    return (reg, model_prov, fb)
+bad = 0
+for p in paths:
+    if not os.path.isfile(p) or os.path.getsize(p) == 0:
+        continue
+    parsed = scan(p)
+    if parsed is None:
+        continue
+    reg, model_prov, fb = parsed
+    if not reg:
+        continue
+    hit = False
+    if model_prov and model_prov not in reg:
+        hit = True
+    if not hit and any(name and name not in reg for name in fb):
+        hit = True
+    if hit:
+        bad += 1
+print(bad)
+PYEOF
+) 2>/dev/null || DRIFT=0
+  [[ "$DRIFT" =~ ^[0-9]+$ ]] || DRIFT=0
+  if (( DRIFT > 0 )); then
+    run_reason="run: provider_registry_drift=${DRIFT} config 指针脱离 providers 注册表——班次对齐修复"
   fi
 fi
 
