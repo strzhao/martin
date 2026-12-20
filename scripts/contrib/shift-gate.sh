@@ -18,7 +18,8 @@
 #      ~/.hermes/config.yaml + ~/.hermes/profiles/*/config.yaml 的 model.provider /
 #      fallback_providers[].provider 指向 providers: 注册表外的名字 ⇒ 认证解析失败静默降级
 #      fallback（12-20 风暴根因之一，36h ~2023 run rate_limited；wx-echo 漂移同日活体）。
-#      违例 config 数>0 即唤醒；读失败/无 PyYAML fail-open 静默
+#      违例 config 数>0 即唤醒；读失败/形状不符/无 registry 均 fail-open 跳过（已文档化
+#      窄形状盲区：fallback 多行映射形/成员缩进≠2/点号名/flow 列表静默跳过，无假阳）
 # stall 兜底：同一 run 理由连续 GATE_STALL_TICKS 次评估不变 → 追加 -stall 后缀强制唤醒一次
 #   （输出串变化 → hash 变化 → 必唤醒；防 operator 跑过但没清掉状态时永久静默）。
 # 回退：`hermes cron edit 3e5c6e23e260 --monitor-script ""` 即回纯计划班次（上线时已演练一次）。
