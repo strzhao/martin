@@ -1,8 +1,8 @@
 # statusline-sage
 
-> Sage 色彩体系的 Claude Code 状态栏 —— 路径压缩 · git/worktree · 订阅限额双 provider（GLM / Kimi 自动识别）· cc-switch 套餐识别 · 上下文用量。
+> Sage 色彩体系的 Claude Code / Antigravity CLI 状态栏 —— 路径压缩 · git/worktree · 订阅限额（Claude Code：GLM / Kimi 自动识别；Antigravity：原生 `.quota` 零网络渲染）· 套餐识别 · 上下文用量。
 
-一个用 [stringzhao.life/colors](https://stringzhao.life/colors) 色彩体系重写的 Claude Code `statusLine` 脚本。纯 bash（兼容 macOS 自带 bash 3.2），零运行时依赖（仅需系统自带的 `jq` / `git` / `curl`），自带订阅限额的本地缓存与后台刷新，**绝不阻塞输入**。
+一个用 [stringzhao.life/colors](https://stringzhao.life/colors) 色彩体系重写的 Claude Code & Antigravity CLI `statusLine` 脚本。纯 bash（兼容 macOS 自带 bash 3.2），零运行时依赖（仅需系统自带的 `jq` / `git` / `curl`），自带订阅限额的本地缓存与后台刷新，**绝不阻塞输入**。
 
 ---
 
@@ -18,6 +18,7 @@ worktree：        ⎇ feat-x ⌥wt-name │ · martin │ GLM 5h:6% wk:80% max 
 高峰期（14-18点）：⎇ main │ · martin │ GLM 5h:6% wk:80% max ×3 │ glm-5.2[1m] │ ctx 12%
 Kimi 环境：       ⎇ main      │ · martin │ KIMI 5h:18% wk:15% │ k3[1M] │ ctx 12%
 套餐识别（cc-switch）：⎇ main │ · martin │ GLM 5h:6% wk:80% │ glm flash echo · glm-5.3[1M] │ ctx 12%
+Antigravity CLI： ⎇ main      │ · martin │ AGY wk:6% │ Pro · Gemini 4 Neon (Medium) │ ctx 14% │ plan
 ```
 
 **色彩语义**（随用量/状态自动切换）：
@@ -51,16 +52,21 @@ Kimi 环境：       ⎇ main      │ · martin │ KIMI 5h:18% wk:15% │ k3[1
 ```bash
 git clone <本仓库>   # 或直接进入 statusline-sage/ 目录
 cd statusline-sage
-bash install.sh
+bash install.sh                # 自动检测本机已安装的 CLI（Claude Code / Antigravity）
+bash install.sh --antigravity  # 仅安装到 Antigravity CLI（别名 --agy）
+bash install.sh --claude       # 仅安装到 Claude Code
+bash install.sh --all          # 同时安装到 Claude Code 与 Antigravity CLI
 ```
 
 `install.sh` 会：
 
 1. 检查依赖（`bash` / `jq` / `git` / `curl`）
-2. 复制 `statusline-sage.sh` → `~/.claude/statusline-sage.sh`
-3. 在 `~/.claude/settings.json` 写入 `statusLine` 配置（**自动备份**原文件为 `settings.json.bak.<时间戳>`）
+2. 复制 `statusline-sage.sh` → `~/.claude/statusline-sage.sh` 和/或 `~/.gemini/antigravity-cli/statusline-sage.sh`
+3. 在对应 `settings.json` 写入 `statusLine` 配置（**自动备份**原文件为 `settings.json.bak.<时间戳>`）
 
-新开 Claude Code 会话即生效（或在当前会话执行 `/statusline` 重载）。
+新开会话即生效（Claude Code 可执行 `/statusline` 重载；Antigravity CLI 可执行 `/statusline on` 启用）。
+
+> **Antigravity CLI 原生适配**：当 stdin JSON 包含 `"product": "antigravity"` 时，脚本自动切换为 Antigravity 模式——直接读取 stdin 的 `.quota`（渲染 `AGY` 已用百分比，零网络请求）、`.plan_tier`（组成 `套餐 · 模型` 身份簇）、`.cycle_mode`（如 `plan` / `accept-edits` / `auto`）与 `.cwd` 兜底，完全不读取 `~/.claude/settings.json` 或 `~/.cc-switch/cc-switch.db`。
 
 > macOS 缺依赖时：`brew install jq`（`git`/`curl`/`bash` 系统自带）。
 

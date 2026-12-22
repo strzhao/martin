@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # =============================================================================
-# statusline-sage.sh — Sage 色彩体系 · Claude Code 状态栏
+# statusline-sage.sh — Sage 色彩体系 · Claude Code / Antigravity CLI 状态栏
 # -----------------------------------------------------------------------------
 # 功能模块：
 #   1. 路径压缩  — 项目名 + worktree 优先（martin ⎇ feature-x），不再裸露长路径
 #   2. git 状态  — 分支 / dirty 计数 / ahead-behind / worktree 自动识别
-#   3. 订阅限额 — 双 provider 显式识别（按 ANTHROPIC_BASE_URL 主机名白名单）：
+#   3. 订阅限额 — Claude Code：双 provider 显式识别（按 ANTHROPIC_BASE_URL 主机名白名单）：
 #                  GLM（bigmodel.cn / z.ai）→ quota/limit，双窗口 5h + weekly +
 #                  （TOKENS_LIMIT=coding-plan 订阅 / CREDIT_LIMIT=credit 资源包，同构同渲染）；
 #                  高峰期倍率提示（14-18点 ×3，仅 glm-5.2/5-turbo）；
@@ -13,8 +13,13 @@
 #                  5h 窗口（limits[].window 300min）+ 周窗口（顶层 usage）；
 #                  未命中的端点（如 deepseek）→ 限额区整段隐藏（不发请求/不留占位）。
 #                  带 60s 缓存 + 后台刷新防阻塞
+#                Antigravity CLI（.product == "antigravity"）：直接消费 stdin JSON 的
+#                  .quota（零网络请求、不读 ~/.claude/settings.json），按 reset_in_seconds
+#                  排序渲染 5h / wk 已用百分比（AGY）
 #   4. 上下文    — context window 使用百分比（多版本字段兼容）
-#   5. 模型      — 当前模型名 + cc-switch 套餐名身份簇（token 指纹匹配，「套餐 · 模型」）
+#   5. 模型      — 当前模型名 + 套餐名身份簇（「套餐 · 模型」）：
+#                  Claude Code 走 cc-switch token 指纹匹配；Antigravity 走 .plan_tier
+#   6. 模式      — Claude Code .output_style.name / Antigravity .cycle_mode
 # 色彩体系：https://stringzhao.life/colors（苔绿 Sage 为主色，truecolor 24-bit）
 # 兼容：macOS bash 3.2（不使用 mapfile / 关联数组）
 # =============================================================================
@@ -94,12 +99,16 @@ _raw_input="$(cat 2>/dev/null)"
 _fields=()
 while IFS= read -r _line; do _fields+=("$_line"); done < <(
   printf '%s' "$_raw_input" | jq -r '
-    .model.display_name // "",
-    .workspace.current_dir // "",
-    .workspace.project_dir // "",
-    .output_style.name // "default",
+    (.model.display_name // ""),
+    (.workspace.current_dir // ""),
+    (.workspace.project_dir // ""),
+    (.output_style.name // "default"),
     ((.context_window.used_percentage // "") | tostring),
-    ((.context_window.remaining_percentage // "") | tostring)
+    ((.context_window.remaining_percentage // "") | tostring),
+    (.product // ""),
+    (.cwd // ""),
+    (.plan_tier // ""),
+    (.cycle_mode // "")
   ' 2>/dev/null
 )
 model="${_fields[0]:-}"
@@ -108,6 +117,11 @@ proj_dir="${_fields[2]:-}"
 out_style="${_fields[3]:-default}"
 ctx_used="${_fields[4]:-}"
 ctx_remain="${_fields[5]:-}"
+_product="${_fields[6]:-}"
+_cwd="${_fields[7]:-}"
+_plan_tier="${_fields[8]:-}"
+_cycle_mode="${_fields[9]:-}"
+[ -z "$cur_dir" ] && cur_dir="$_cwd"
 [ -z "$cur_dir" ] && cur_dir="$PWD"
 
 # ---------- git + worktree（合并 git 调用以降低延迟）----------
@@ -398,46 +412,97 @@ _render_glm_cache() {
   return 0
 }
 
-# 渲染限额区（provider 与当前域名识别不符时同步重取一次——切换 provider 是一次性事件，可接受一次性阻塞）
-# 未识别 provider（非 Kimi / GLM 系端点，如 deepseek）→ 限额区整段隐藏：
-# 判定先于一切网络调用（不发注定失败的请求）、不留占位符与分隔符，渲染与「无此区段」完全一致；
-# 识别异常 / 变量缺失同样落到「隐藏」（fail-open），不打印错误、不影响其余区段。
+# 从 Antigravity stdin JSON 的 .quota 渲染限额区到 _glm_part（零网络调用，fail-open）
+# remaining_fraction (0..1) → 已用百分比 = floor((1 - remaining_fraction)*100 + 0.5)
+# 按 reset_in_seconds 升序排列：≥2 桶展示 5h + wk；单桶按 bucket key / reset_in_seconds 推断标签
+_render_agy_quota() {
+  local _parsed _n _short_p _long_p _short_k _short_r
+  _parsed="$(printf '%s' "$_raw_input" | jq -r '
+    ((.quota // {}) | if type == "object" then to_entries else [] end)
+    | map(select((.value | type) == "object"
+                 and (.value.disabled // false) != true
+                 and (.value.remaining_fraction | type) == "number"))
+    | map({
+        k: .key,
+        p: ((((1 - .value.remaining_fraction) * 100) + 0.5) | floor | if . < 0 then 0 elif . > 100 then 100 else . end),
+        r: (if (.value.reset_in_seconds | type) == "number" then .value.reset_in_seconds else 999999999 end)
+      })
+    | sort_by(.r)
+    | (length),
+      ((.[0].p // "") | tostring),
+      ((.[-1].p // "") | tostring),
+      (.[0].k // ""),
+      ((.[0].r // "") | tostring)
+  ' 2>/dev/null)" && [ -n "$_parsed" ] || return 1
+  { read -r _n; read -r _short_p; read -r _long_p; read -r _short_k; read -r _short_r; } <<< "$_parsed"
+  case "$_n" in ''|0|*[!0-9]*) return 1 ;; esac
+  case "$_short_p" in ''|*[!0-9]*) return 1 ;; esac
+  if [ "$_n" -ge 2 ] 2>/dev/null; then
+    case "$_long_p" in ''|*[!0-9]*) return 1 ;; esac
+    _glm_part="$(_smoke)AGY${c_reset} $(_level_color "$_short_p")5h:${_short_p}%${c_reset} $(_level_color "$_long_p")wk:${_long_p}%${c_reset}"
+  else
+    local _k_lc _win=""
+    _k_lc="$(printf '%s' "$_short_k" | tr '[:upper:]' '[:lower:]')"
+    case "$_k_lc" in
+      *week*|*wk*) _win="wk:" ;;
+      *5h*)        _win="5h:" ;;
+      *)
+        case "$_short_r" in
+          ''|*[!0-9]*) ;;
+          *)
+            if [ "$_short_r" -gt 86400 ] && [ "$_short_r" -lt 999999999 ]; then _win="wk:"
+            elif [ "$_short_r" -gt 0 ] && [ "$_short_r" -le 21600 ]; then _win="5h:"
+            fi ;;
+        esac ;;
+    esac
+    _glm_part="$(_smoke)AGY${c_reset} $(_level_color "$_short_p")${_win}${_short_p}%${c_reset}"
+  fi
+  return 0
+}
+
+# 渲染限额区
+# Antigravity CLI（.product == "antigravity"）：直接读取 stdin .quota，不读 ~/.claude/settings.json，不发网络请求。
+# Claude Code：按 ANTHROPIC_BASE_URL 白名单识别 Kimi / GLM（未命中端点整段隐藏，fail-open）。
 _glm_part=""
-_read_glm_env
-_provider="$(_detect_provider)"
-if [ -n "$_provider" ]; then
-  _provider_label="GLM"; [ "$_provider" = "kimi" ] && _provider_label="KIMI"
-  if [ -f "$CACHE_FILE" ]; then
-    _c_ts="$(jq -r '.ts // 0' "$CACHE_FILE" 2>/dev/null)"
-    _c_ok="$(jq -r '.ok // 0' "$CACHE_FILE" 2>/dev/null)"
-    _c_provider="$(jq -r '.provider // "glm"' "$CACHE_FILE" 2>/dev/null)"
-    if [ "$_c_provider" != "$_provider" ]; then
-      # 缓存是另一个 provider 的数据：同步重取（一次性）；
-      # 仅当缓存已换成本 provider 才渲染，否则显示 … + 后台刷新（不展示错配数据）
-      _fetch_quota_sync "$GLM_FIRST_TIMEOUT"
-      [ "$(jq -r '.provider // "glm"' "$CACHE_FILE" 2>/dev/null)" = "$_provider" ] && _render_glm_cache
-      [ -z "$_glm_part" ] && { _glm_part="$(_smoke)${_provider_label} …${c_reset}"; _refresh_bg; }
+if [ "$_product" = "antigravity" ]; then
+  _render_agy_quota || _glm_part=""
+else
+  _read_glm_env
+  _provider="$(_detect_provider)"
+  if [ -n "$_provider" ]; then
+    _provider_label="GLM"; [ "$_provider" = "kimi" ] && _provider_label="KIMI"
+    if [ -f "$CACHE_FILE" ]; then
+      _c_ts="$(jq -r '.ts // 0' "$CACHE_FILE" 2>/dev/null)"
+      _c_ok="$(jq -r '.ok // 0' "$CACHE_FILE" 2>/dev/null)"
+      _c_provider="$(jq -r '.provider // "glm"' "$CACHE_FILE" 2>/dev/null)"
+      if [ "$_c_provider" != "$_provider" ]; then
+        # 缓存是另一个 provider 的数据：同步重取（一次性）；
+        # 仅当缓存已换成本 provider 才渲染，否则显示 … + 后台刷新（不展示错配数据）
+        _fetch_quota_sync "$GLM_FIRST_TIMEOUT"
+        [ "$(jq -r '.provider // "glm"' "$CACHE_FILE" 2>/dev/null)" = "$_provider" ] && _render_glm_cache
+        [ -z "$_glm_part" ] && { _glm_part="$(_smoke)${_provider_label} …${c_reset}"; _refresh_bg; }
+      else
+        _ttl="$CACHE_TTL_OK"; [ "$_c_ok" = "0" ] && _ttl="$CACHE_TTL_FAIL"
+        _age="$(($_now - ${_c_ts:-0}))"
+        # 过期：仍输出旧缓存，同时后台刷新（不阻塞）
+        [ "$_age" -ge "$_ttl" ] && _refresh_bg
+        _render_glm_cache || { _glm_part="$(_smoke)${_provider_label} …${c_reset}"; _refresh_bg; }
+      fi
     else
-      _ttl="$CACHE_TTL_OK"; [ "$_c_ok" = "0" ] && _ttl="$CACHE_TTL_FAIL"
-      _age="$(($_now - ${_c_ts:-0}))"
-      # 过期：仍输出旧缓存，同时后台刷新（不阻塞）
-      [ "$_age" -ge "$_ttl" ] && _refresh_bg
+      # 冷启动：无缓存，同步获取一次（一次性阻塞 ≤ GLM_FIRST_TIMEOUT），之后靠缓存 / 后台刷新
+      _fetch_quota_sync "$GLM_FIRST_TIMEOUT"
       _render_glm_cache || { _glm_part="$(_smoke)${_provider_label} …${c_reset}"; _refresh_bg; }
     fi
-  else
-    # 冷启动：无缓存，同步获取一次（一次性阻塞 ≤ GLM_FIRST_TIMEOUT），之后靠缓存 / 后台刷新
-    _fetch_quota_sync "$GLM_FIRST_TIMEOUT"
-    _render_glm_cache || { _glm_part="$(_smoke)${_provider_label} …${c_reset}"; _refresh_bg; }
-  fi
 
-  # 高峰期倍率提示追加到 GLM 区尾部（独立于 quota 数据成败；未识别 provider 时随整段隐藏）
-  _glm_part="${_glm_part}$(_glm_peak)"
+    # 高峰期倍率提示追加到 GLM 区尾部（独立于 quota 数据成败；未识别 provider 时随整段隐藏）
+    _glm_part="${_glm_part}$(_glm_peak)"
+  fi
 fi
 
 # ---------- context window ----------
 _ctx_part=""
 _ctx_val=""
-if [ -n "$ctx_used" ] && [ "$ctx_used" != "null" ] && [ "$ctx_used" != "null" ]; then
+if [ -n "$ctx_used" ] && [ "$ctx_used" != "null" ]; then
   _ctx_val="${ctx_used%.*}"
 elif [ -n "$ctx_remain" ] && [ "$ctx_remain" != "null" ]; then
   _ctx_val="$((100 - ${ctx_remain%.*}))"
@@ -451,9 +516,14 @@ _model_part=""
 if [ -n "$model" ] && [ "$model" != "null" ]; then
   _model_part="$(_sky)${model}${c_reset}"
   # 套餐名紧贴 model 组成身份簇：[苔浅 plan] [烟 ·] [天 model]；
-  # plan 未命中 / 解析失败 → 仅 model（与改造前逐字节等价）；
+  # Antigravity 直接消费 stdin .plan_tier（不读 cc-switch.db）；
+  # Claude Code 走 _resolve_plan()；未命中 / 解析失败 → 仅 model；
   # stdin 缺 model 字段 → 整簇不渲染（防悬挂半簇）
-  _plan_name="$(_resolve_plan)"
+  if [ "$_product" = "antigravity" ]; then
+    _plan_name="$_plan_tier"
+  else
+    _plan_name="$(_resolve_plan)"
+  fi
   if [ -n "$_plan_name" ]; then
     _model_part="$(_sage_light)${_plan_name}${c_reset} $(_smoke)·${c_reset} ${_model_part}"
   fi
@@ -467,7 +537,11 @@ _parts=()
 [ -n "$_glm_part" ]   && _parts+=("$_glm_part")
 [ -n "$_model_part" ] && _parts+=("$_model_part")
 [ -n "$_ctx_part" ]   && _parts+=("$_ctx_part")
-if [ -n "$out_style" ] && [ "$out_style" != "default" ] && [ "$out_style" != "null" ]; then
+if [ "$_product" = "antigravity" ]; then
+  if [ -n "$_cycle_mode" ] && [ "$_cycle_mode" != "default" ] && [ "$_cycle_mode" != "null" ]; then
+    _parts+=("$(_amber)${_cycle_mode}${c_reset}")
+  fi
+elif [ -n "$out_style" ] && [ "$out_style" != "default" ] && [ "$out_style" != "null" ]; then
   _parts+=("$(_amber)${out_style}${c_reset}")
 fi
 
