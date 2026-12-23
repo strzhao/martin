@@ -115,7 +115,35 @@ assert_contains "$OUT3" "·tmp" "falls back to cwd basename"
 assert_not_contains "$OUT3" "AGY" "hides quota when all buckets disabled"
 assert_not_contains "$OUT3" "GLM" "does not fall back to GLM"
 
-echo "Case 4: install.sh --antigravity in isolated HOME"
+echo "Case 4: Multi-family quota with unused 5h (missing reset_in_seconds) does not swap 5h/wk"
+OUT4="$(run_agy '{
+  "product": "antigravity",
+  "cwd": "/tmp",
+  "model": {"id": "Gemini Neon (Medium)", "display_name": "Gemini Neon (Medium)"},
+  "quota": {
+    "gemini-weekly": {"remaining_fraction": 0.8538, "reset_in_seconds": 506000},
+    "gemini-5h": {"remaining_fraction": 1.0},
+    "3p-weekly": {"remaining_fraction": 0.8584, "reset_in_seconds": 515000},
+    "3p-5h": {"remaining_fraction": 1.0}
+  }
+}' | strip_ansi)"
+assert_contains "$OUT4" "AGY 5h:0% wk:15%" "Gemini model maps gemini-5h(0%) and gemini-weekly(15%) accurately"
+
+echo "Case 5: Multi-family quota selects 3p buckets for Claude/GPT models"
+OUT5="$(run_agy '{
+  "product": "antigravity",
+  "cwd": "/tmp",
+  "model": {"id": "Claude Opus 5.5", "display_name": "Claude Opus 5.5"},
+  "quota": {
+    "gemini-weekly": {"remaining_fraction": 0.8538, "reset_in_seconds": 506000},
+    "gemini-5h": {"remaining_fraction": 0.9913, "reset_in_seconds": 16800},
+    "3p-weekly": {"remaining_fraction": 0.8584, "reset_in_seconds": 515000},
+    "3p-5h": {"remaining_fraction": 1.0}
+  }
+}' | strip_ansi)"
+assert_contains "$OUT5" "AGY 5h:0% wk:14%" "Claude model selects 3p-5h(0%) and 3p-weekly(14%)"
+
+echo "Case 6: install.sh --antigravity in isolated HOME"
 printf '{"colorScheme":"dark","model":"Gemini Neon (Medium)"}\n' > "$FAKE_HOME/.gemini/antigravity-cli/settings.json"
 HOME="$FAKE_HOME" bash "$INSTALL_SH" --antigravity >/dev/null
 assert_eq "$(test -x "$FAKE_HOME/.gemini/antigravity-cli/statusline-sage.sh" && echo yes || echo no)" "yes" "installs executable script"

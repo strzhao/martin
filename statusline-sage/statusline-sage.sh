@@ -14,8 +14,8 @@
 #                  未命中的端点（如 deepseek）→ 限额区整段隐藏（不发请求/不留占位）。
 #                  带 60s 缓存 + 后台刷新防阻塞
 #                Antigravity CLI（.product == "antigravity"）：直接消费 stdin JSON 的
-#                  .quota（零网络请求、不读 ~/.claude/settings.json），按 reset_in_seconds
-#                  排序渲染 5h / wk 已用百分比（AGY）
+#                  .quota（零网络请求、不读 ~/.claude/settings.json），按当前模型族
+#                  （gemini-* / 3p-*）筛选并按窗口名（5h / weekly）渲染已用百分比（AGY）
 #   4. 上下文    — context window 使用百分比（多版本字段兼容）
 #   5. 模型      — 当前模型名 + 套餐名身份簇（「套餐 · 模型」）：
 #                  Claude Code 走 cc-switch token 指纹匹配；Antigravity 走 .plan_tier
@@ -414,48 +414,63 @@ _render_glm_cache() {
 
 # 从 Antigravity stdin JSON 的 .quota 渲染限额区到 _glm_part（零网络调用，fail-open）
 # remaining_fraction (0..1) → 已用百分比 = floor((1 - remaining_fraction)*100 + 0.5)
-# 按 reset_in_seconds 升序排列：≥2 桶展示 5h + wk；单桶按 bucket key / reset_in_seconds 推断标签
+# 先按当前模型族筛选桶（Claude/GPT → 3p-*；Gemini/Orchestrator → gemini-*），
+# 再按桶名（*5h* / *week*|*wk*）归类 5h 与 wk（避免 5h 未使用缺 reset_in_seconds 排到最后或跨模型族串桶）
 _render_agy_quota() {
-  local _parsed _n _short_p _long_p _short_k _short_r
+  local _parsed _h5_p _wk_p _other_p
   _parsed="$(printf '%s' "$_raw_input" | jq -r '
-    ((.quota // {}) | if type == "object" then to_entries else [] end)
+    (((.model.id // "") + " " + (.model.display_name // "")) | ascii_downcase) as $m
+    | (if ($m | test("claude|sonnet|opus|haiku|gpt|openai|\\bo[134]\\b")) then "3p"
+       elif ($m | test("gemini|neon|carbon|helium|hydrogen|orchestrator")) then "gemini"
+       else "" end) as $fam
+    | ((.quota // {}) | if type == "object" then to_entries else [] end)
     | map(select((.value | type) == "object"
                  and (.value.disabled // false) != true
                  and (.value.remaining_fraction | type) == "number"))
     | map({
-        k: .key,
+        k: (.key | ascii_downcase),
         p: ((((1 - .value.remaining_fraction) * 100) + 0.5) | floor | if . < 0 then 0 elif . > 100 then 100 else . end),
-        r: (if (.value.reset_in_seconds | type) == "number" then .value.reset_in_seconds else 999999999 end)
+        r: (if (.value.reset_in_seconds | type) == "number" then .value.reset_in_seconds else null end)
       })
-    | sort_by(.r)
-    | (length),
-      ((.[0].p // "") | tostring),
-      ((.[-1].p // "") | tostring),
-      (.[0].k // ""),
-      ((.[0].r // "") | tostring)
+    | (if $fam != "" then
+         (map(select(.k | startswith($fam + "-"))) as $matched
+          | if ($matched | length) > 0 then $matched else . end)
+       else
+         (map(select(.k | startswith("gemini-"))) as $g
+          | if ($g | length) > 0 then $g else . end)
+       end)
+    | map(. + {
+        w: (if (.k | test("5h|5-hour|five.?hour")) then "5h"
+            elif (.k | test("week|wk")) then "wk"
+            elif (.r != null and .r > 86400) then "wk"
+            elif (.r != null and .r > 0 and .r <= 21600) then "5h"
+            else "" end)
+      })
+    | {
+        h5: ([.[] | select(.w == "5h")][0].p // null),
+        wk: ([.[] | select(.w == "wk")][0].p // null),
+        other: ([.[] | select(.w == "")][0].p // null)
+      }
+    | ((.h5 // "") | tostring),
+      ((.wk // "") | tostring),
+      ((.other // "") | tostring)
   ' 2>/dev/null)" && [ -n "$_parsed" ] || return 1
-  { read -r _n; read -r _short_p; read -r _long_p; read -r _short_k; read -r _short_r; } <<< "$_parsed"
-  case "$_n" in ''|0|*[!0-9]*) return 1 ;; esac
-  case "$_short_p" in ''|*[!0-9]*) return 1 ;; esac
-  if [ "$_n" -ge 2 ] 2>/dev/null; then
-    case "$_long_p" in ''|*[!0-9]*) return 1 ;; esac
-    _glm_part="$(_smoke)AGY${c_reset} $(_level_color "$_short_p")5h:${_short_p}%${c_reset} $(_level_color "$_long_p")wk:${_long_p}%${c_reset}"
+  { read -r _h5_p; read -r _wk_p; read -r _other_p; } <<< "$_parsed"
+
+  case "$_h5_p"    in ''|*[!0-9]*) _h5_p="" ;; esac
+  case "$_wk_p"    in ''|*[!0-9]*) _wk_p="" ;; esac
+  case "$_other_p" in ''|*[!0-9]*) _other_p="" ;; esac
+
+  if [ -n "$_h5_p" ] && [ -n "$_wk_p" ]; then
+    _glm_part="$(_smoke)AGY${c_reset} $(_level_color "$_h5_p")5h:${_h5_p}%${c_reset} $(_level_color "$_wk_p")wk:${_wk_p}%${c_reset}"
+  elif [ -n "$_h5_p" ]; then
+    _glm_part="$(_smoke)AGY${c_reset} $(_level_color "$_h5_p")5h:${_h5_p}%${c_reset}"
+  elif [ -n "$_wk_p" ]; then
+    _glm_part="$(_smoke)AGY${c_reset} $(_level_color "$_wk_p")wk:${_wk_p}%${c_reset}"
+  elif [ -n "$_other_p" ]; then
+    _glm_part="$(_smoke)AGY${c_reset} $(_level_color "$_other_p")${_other_p}%${c_reset}"
   else
-    local _k_lc _win=""
-    _k_lc="$(printf '%s' "$_short_k" | tr '[:upper:]' '[:lower:]')"
-    case "$_k_lc" in
-      *week*|*wk*) _win="wk:" ;;
-      *5h*)        _win="5h:" ;;
-      *)
-        case "$_short_r" in
-          ''|*[!0-9]*) ;;
-          *)
-            if [ "$_short_r" -gt 86400 ] && [ "$_short_r" -lt 999999999 ]; then _win="wk:"
-            elif [ "$_short_r" -gt 0 ] && [ "$_short_r" -le 21600 ]; then _win="5h:"
-            fi ;;
-        esac ;;
-    esac
-    _glm_part="$(_smoke)AGY${c_reset} $(_level_color "$_short_p")${_win}${_short_p}%${c_reset}"
+    return 1
   fi
   return 0
 }
