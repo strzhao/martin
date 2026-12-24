@@ -1,6 +1,6 @@
 # statusline-sage
 
-> Sage 色彩体系的 Claude Code / Antigravity CLI 状态栏 —— 路径压缩 · git/worktree · 订阅限额（Claude Code：GLM / Kimi 自动识别；Antigravity：原生 `.quota` 零网络渲染）· 套餐识别 · 上下文用量。
+> Sage 色彩体系的 Claude Code / Antigravity CLI 状态栏 —— 路径压缩 · git/worktree · 订阅限额（Claude Code：GLM / Kimi 自动识别；Antigravity：原生 `.quota` 零网络渲染）· 套餐识别 · 上下文用量 · 会话标识。
 
 一个用 [stringzhao.life/colors](https://stringzhao.life/colors) 色彩体系重写的 Claude Code & Antigravity CLI `statusLine` 脚本。纯 bash（兼容 macOS 自带 bash 3.2），零运行时依赖（仅需系统自带的 `jq` / `git` / `curl`），自带订阅限额的本地缓存与后台刷新，**绝不阻塞输入**。
 
@@ -8,7 +8,7 @@
 
 ## 效果预览
 
-单行布局，从左到右：`git 区 │ 路径区 │ 订阅限额 │ 模型 │ 上下文 │ 输出风格`
+单行布局，从左到右：`git 区 │ 路径区 │ 订阅限额 │ 模型 │ 上下文 │ 输出风格 │ 会话标识`
 
 ```
 主仓库（clean）：  ⎇ main      │ · martin │ GLM 5h:6% wk:80% max │ glm-5.2[1m] │ ctx 12%
@@ -19,6 +19,7 @@ worktree：        ⎇ feat-x ⌥wt-name │ · martin │ GLM 5h:6% wk:80% max 
 Kimi 环境：       ⎇ main      │ · martin │ KIMI 5h:18% wk:15% │ k3[1M] │ ctx 12%
 套餐识别（cc-switch）：⎇ main │ · martin │ GLM 5h:6% wk:80% │ glm flash echo · glm-5.3[1M] │ ctx 12%
 Antigravity CLI： ⎇ main      │ · martin │ AGY wk:6% │ Pro · Gemini 4 Neon (Medium) │ ctx 14% │ plan
+会话标识（行尾）：⎇ main      │ · martin │ GLM 5h:6% wk:80% max │ glm-5.2[1m] │ ctx 12% │ sid 7049c779-5bd6-4554-b59e-8cec3c56c053
 ```
 
 **色彩语义**（随用量/状态自动切换）：
@@ -30,6 +31,7 @@ Antigravity CLI： ⎇ main      │ · martin │ AGY wk:6% │ Pro · Gemini 4
 - GLM / context 用量：< 60% 苔绿 `Sage`，60–85% 琥 `Amber`，≥ 85% 朱 `Vermillion`（Kimi 同理）
 - 模型名 → 天 `Sky`，分隔符 `│` → 烟 `Smoke`，限额标签（`GLM`/`KIMI`）→ 烟 `Smoke`
 - 高峰期倍率 `×3` → 朱 `Vermillion`（仅 14–18 点 UTC+8 且当前模型为 glm-5.2 / glm-5-turbo；glm-4.x 为 1 倍不显示）
+- 会话标识 `sid <uuid>` → 标签烟 `Smoke`、值苔浅 `Sage Light`（行尾整段连续，终端双击即选中全串复制）
 
 ---
 
@@ -43,6 +45,7 @@ Antigravity CLI： ⎇ main      │ · martin │ AGY wk:6% │ Pro · Gemini 4
 | **上下文** | context window 使用百分比，兼容 `used_percentage` / `remaining_percentage` 多版本字段 |
 | **套餐识别** | 读 `~/.cc-switch/cc-switch.db`（**只读**），以当前生效 token 的 sha256 前 8 位指纹匹配 cc-switch 条目名，紧贴模型名渲染「套餐 · 模型」身份簇；同 key 撞车按 `ANTHROPIC_MODEL` 相等 → `is_current` → `sort_index` 消歧；未命中/异常一律隐藏（fail-open）。60s 缓存，切套餐下一次渲染立即生效 |
 | **模型** | 当前模型 `display_name` |
+| **会话标识** | 行尾 `sid <uuid>`，两端均读 stdin `.session_id`（Antigravity 旧版缺省回落 `.conversation_id`），供复制直接喂 `claude --resume <id>` / `agy --conversation <id>`；缺失整段隐藏（fail-open），node 镜像版窄终端下最先被裁剪 |
 | **性能** | 缓存命中 ~0.35s，冷启动一次性同步获取 ~0.85s；git 调用合并到 3 次 |
 
 ---
@@ -66,7 +69,7 @@ bash install.sh --all          # 同时安装到 Claude Code 与 Antigravity CLI
 
 新开会话即生效（Claude Code 可执行 `/statusline` 重载；Antigravity CLI 可执行 `/statusline on` 启用）。
 
-> **Antigravity CLI 原生适配**：当 stdin JSON 包含 `"product": "antigravity"` 时，脚本自动切换为 Antigravity 模式——直接读取 stdin 的 `.quota`（渲染 `AGY` 已用百分比，零网络请求）、`.plan_tier`（组成 `套餐 · 模型` 身份簇）、`.cycle_mode`（如 `plan` / `accept-edits` / `auto`）与 `.cwd` 兜底，完全不读取 `~/.claude/settings.json` 或 `~/.cc-switch/cc-switch.db`。
+> **Antigravity CLI 原生适配**：当 stdin JSON 包含 `"product": "antigravity"` 时，脚本自动切换为 Antigravity 模式——直接读取 stdin 的 `.quota`（渲染 `AGY` 已用百分比，零网络请求）、`.plan_tier`（组成 `套餐 · 模型` 身份簇）、`.cycle_mode`（如 `plan` / `accept-edits` / `auto`）、`.session_id`（行尾会话标识，旧版仅 `.conversation_id` 时回落）与 `.cwd` 兜底，完全不读取 `~/.claude/settings.json` 或 `~/.cc-switch/cc-switch.db`。
 
 > macOS 缺依赖时：`brew install jq`（`git`/`curl`/`bash` 系统自带）。
 
@@ -211,7 +214,7 @@ Header: Authorization: Bearer <ANTHROPIC_AUTH_TOKEN>    # 必须 Bearer 前缀�
 
 **「全局当前选中」语义**：statusline 是独立子进程，只能看到全局生效 env——它显示的是 cc-switch **当前全局选中**的套餐。切换套餐后，所有会话（包括旧会话）的状态栏都会立即显示新套餐，可能超前于该会话实际使用的模型——与订阅限额区的既有语义一致。
 
-> `~/.claude/statusline.mjs`（node 全局版）同步支持，形态为镜像的「模型 · 套餐」：模型名天 `Sky`、套餐名苔浅 `Sage`；缓存按 session_id 存 `/tmp/cc-sl-<session_id>.plan`（5min TTL）。
+> `~/.claude/statusline.mjs`（node 全局版）同步支持，形态为镜像的「模型 · 套餐」：模型名天 `Sky`、套餐名苔浅 `Sage`；缓存按 session_id 存 `/tmp/cc-sl-<session_id>.plan`（5min TTL）。会话标识同步镜像：`sid <uuid>` 位于 git 段之后、指标段之前（pri 最低，窄终端最先被裁剪；缓存键仍按 `session_id || conversation_id` 隔离）。node 版另修了终端宽度探测：`COLUMNS` 缺失时实测控制终端 `/dev/tty`（此前恒按 120 列兜底，宽终端下裁剪过度）。
 
 ---
 
