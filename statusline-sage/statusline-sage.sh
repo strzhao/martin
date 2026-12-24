@@ -20,6 +20,9 @@
 #   5. 模型      — 当前模型名 + 套餐名身份簇（「套餐 · 模型」）：
 #                  Claude Code 走 cc-switch token 指纹匹配；Antigravity 走 .plan_tier
 #   6. 模式      — Claude Code .output_style.name / Antigravity .cycle_mode
+#   7. 会话标识  — 行尾 sid <uuid>（两端均读 stdin .session_id；Antigravity 旧版
+#                  只有 .conversation_id 时回落），供复制直接喂
+#                  claude --resume <id> / agy --conversation <id>；缺失整段隐藏（fail-open）
 # 色彩体系：https://stringzhao.life/colors（苔绿 Sage 为主色，truecolor 24-bit）
 # 兼容：macOS bash 3.2（不使用 mapfile / 关联数组）
 # =============================================================================
@@ -108,7 +111,9 @@ while IFS= read -r _line; do _fields+=("$_line"); done < <(
     (.product // ""),
     (.cwd // ""),
     (.plan_tier // ""),
-    (.cycle_mode // "")
+    (.cycle_mode // ""),
+    (.session_id // ""),
+    (.conversation_id // "")
   ' 2>/dev/null
 )
 model="${_fields[0]:-}"
@@ -121,6 +126,8 @@ _product="${_fields[6]:-}"
 _cwd="${_fields[7]:-}"
 _plan_tier="${_fields[8]:-}"
 _cycle_mode="${_fields[9]:-}"
+_sid="${_fields[10]:-}"
+[ -z "$_sid" ] && _sid="${_fields[11]:-}"   # Antigravity 旧版仅带 .conversation_id 时回落（新版两者同值）
 [ -z "$cur_dir" ] && cur_dir="$_cwd"
 [ -z "$cur_dir" ] && cur_dir="$PWD"
 
@@ -558,6 +565,15 @@ if [ "$_product" = "antigravity" ]; then
   fi
 elif [ -n "$out_style" ] && [ "$out_style" != "default" ] && [ "$out_style" != "null" ]; then
   _parts+=("$(_amber)${out_style}${c_reset}")
+fi
+
+# ---------- 会话标识（行尾，供复制）----------
+# Claude Code .session_id / Antigravity .session_id（旧版回落 .conversation_id）；
+# 标签烟 Smoke + 值苔浅 Sage Light；缺失整段隐藏（fail-open）
+_sid_part=""
+if [ -n "$_sid" ]; then
+  _sid_part="$(_smoke)sid${c_reset} $(_sage_light)${_sid}${c_reset}"
+  _parts+=("$_sid_part")
 fi
 
 _out=""
