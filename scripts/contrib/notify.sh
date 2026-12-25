@@ -546,7 +546,7 @@ PYEOF
     contrib) day_key="fallback_notice" ;;
     *)       day_key="fallback_notice_${ch}" ;;
   esac
-  maxed=$(jq -s --arg ch "$ch" '[.[] | select(.pushed == false and (.channel // "contrib") == $ch and (.attempts // 0) >= 3)] | length' "$EVENTS" 2>/dev/null || echo 0)
+  maxed=$(jq -s --arg ch "$ch" '[.[] | select(.pushed == false and ((.resolved // false) != true) and (.channel // "contrib") == $ch and (.attempts // 0) >= 3)] | length' "$EVENTS" 2>/dev/null || echo 0)
     if (( maxed > 0 )) && [[ "$(state_get "$day_key" "$(today)")" != "1" ]]; then
       _osascript "${ch} ${maxed} 条告警多次推送未成（AI 摘要/通道失败），已挂账下轮重试——明细 contrib-data/events.jsonl" "${ch}-watch"
       state_set "$day_key" "$(today)" 1
@@ -573,7 +573,7 @@ PYEOF
 _watchdog_scan() {
   local ch="$1"
   local maxed wd_key wd_body
-  maxed=$(jq -s --arg ch "$ch" '[.[] | select(.pushed == false and (.channel // "contrib") == $ch and (.attempts // 0) >= 3)] | length' "$EVENTS" 2>/dev/null || echo 0)
+  maxed=$(jq -s --arg ch "$ch" '[.[] | select(.pushed == false and ((.resolved // false) != true) and (.channel // "contrib") == $ch and (.attempts // 0) >= 3)] | length' "$EVENTS" 2>/dev/null || echo 0)
   case "$ch" in
     contrib) wd_key="watchdog_notice" ;;
     *)       wd_key="watchdog_notice_${ch}" ;;
@@ -1331,7 +1331,10 @@ _flush_channel() {
   local batch_file="/tmp/contrib-batch-${ch}-$$.json" keys_file="/tmp/contrib-keys-${ch}-$$.txt"
   local ap_file="/tmp/contrib-ap-${ch}-$$.json" ap_keys="/tmp/contrib-apkeys-${ch}-$$.txt"
   local body="/tmp/contrib-alerts-${ch}-$$.txt"
-  jq -c --arg ch "$ch" 'select(.pushed == false and (.channel // "contrib") == $ch)' "$EVENTS" > "$all" 2>/dev/null
+  # resolved=true = cmd_resolve 的闭终态（根因已消除的 stale 行）——不排除则 resolve 永远
+  # 止不住 pending 循环（2026-12-21 t_ff657dde 雷达族实证：resolve 后 20:21 fallback 仍烧）。
+  # 守恒语义：cmd_event :1146 复发重开（resolved=false|pushed=false），重开行照常入批。
+  jq -c --arg ch "$ch" 'select(.pushed == false and ((.resolved // false) != true) and (.channel // "contrib") == $ch)' "$EVENTS" > "$all" 2>/dev/null
   local unpushed_all; unpushed_all="$(wc -l < "$all" | tr -d ' ')"
   if (( unpushed_all == 0 )); then rm -f "$all" "$batch_file" "$keys_file" "$ap_file" "$ap_keys" "$body"; return 0; fi
 
@@ -1420,7 +1423,8 @@ cmd_flush() {
   # 本轮渠道集 = 账本中未推事件实际出现的渠道 ∩ 合法闭集 {contrib,flashcards}
   # （其他渠道照旧只入账不进批；空集=零输出零标记零推进）
   local channels
-  channels="$(jq -r 'select(.pushed == false) | (.channel // "contrib")' "$EVENTS" 2>/dev/null \
+  # 渠道集与 pending 计数同谓词：排除 resolved 闭终态行（见 _flush_channel 批构建注）
+  channels="$(jq -r 'select(.pushed == false and ((.resolved // false) != true)) | (.channel // "contrib")' "$EVENTS" 2>/dev/null \
     | grep -E '^(contrib|flashcards)$' | sort -u | tr '\n' ' ' || true)"
   [[ -n "$(printf '%s' "$channels" | tr -d ' ')" ]] || return 0
 
@@ -1428,10 +1432,10 @@ cmd_flush() {
   local used; used="$(state_get alerts "$(today)")"
   if (( used >= max_alerts )); then
     local pend_n ch2 pn
-    pend_n="$(jq -s '[.[] | select(.pushed == false) | select((.channel // "contrib") == "contrib" or (.channel // "contrib") == "flashcards")] | length' "$EVENTS" 2>/dev/null || echo 0)"
+    pend_n="$(jq -s '[.[] | select(.pushed == false and ((.resolved // false) != true) and ((.channel // "contrib") == "contrib" or (.channel // "contrib") == "flashcards"))] | length' "$EVENTS" 2>/dev/null || echo 0)"
     # 分渠各弹一条：原先把两渠道合计数写成「contrib」单条文案 ⇒ 两渠道同时挂账时提示失真
     for ch2 in $channels; do
-      pn="$(jq -s --arg ch "$ch2" '[.[] | select(.pushed == false and (.channel // "contrib") == $ch)] | length' "$EVENTS" 2>/dev/null || echo 0)"
+      pn="$(jq -s --arg ch "$ch2" '[.[] | select(.pushed == false and ((.resolved // false) != true) and (.channel // "contrib") == $ch)] | length' "$EVENTS" 2>/dev/null || echo 0)"
       (( pn > 0 )) || continue
       _osascript "${ch2} 告警 ${pn} 条今日未推（限额 ${max_alerts} 已满），明日 09:17 对账补推" "${ch2}-watch"
     done
