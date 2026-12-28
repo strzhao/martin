@@ -13,6 +13,7 @@
 set -u
 
 MARTIN_ROOT="${MARTIN_ROOT:-/Users/stringzhao/workspace/martin}"
+DATA_ROOT="${HKSTOCK_DATA_DIR:-$HOME/.hermes/hkstock-data}"; export DATA_ROOT  # 数据根 2026-12-28 迁出仓外，仓内 hkstock-data 只是 symlink
 MKTDATA_ROOT="${MKTDATA_ROOT:-$HOME/workspace/mktdata}"
 HERMES_ROOT="${HERMES_HOME:-$HOME/.hermes}"
 JOBS_JSON="$HERMES_ROOT/cron/jobs.json"
@@ -51,7 +52,7 @@ for root, skip in ((os.path.join(martin, "scripts", "hkstock"), {"tests"}),
         for fn in filenames:
             if fn.endswith((".sh", ".py")):
                 scan_files.append(os.path.join(dirpath, fn))
-data_dir = os.path.join(martin, "hkstock-data")
+data_dir = os.environ["DATA_ROOT"]
 if os.path.isdir(data_dir):
     for dirpath, dirnames, filenames in os.walk(data_dir):
         for fn in filenames:

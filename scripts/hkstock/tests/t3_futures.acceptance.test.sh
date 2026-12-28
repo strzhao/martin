@@ -13,8 +13,9 @@
 set -u
 
 MARTIN_ROOT="${MARTIN_ROOT:-/Users/stringzhao/workspace/martin}"
+DATA_ROOT="${HKSTOCK_DATA_DIR:-$HOME/.hermes/hkstock-data}"; export DATA_ROOT  # 数据根 2026-12-28 迁出仓外，仓内 hkstock-data 只是 symlink
 MKTDATA_ROOT="${MKTDATA_ROOT:-$HOME/workspace/mktdata}"
-BRIEFS_DIR="$MARTIN_ROOT/hkstock-data/briefs"
+BRIEFS_DIR="$DATA_ROOT/briefs"
 
 FAIL_COUNT=0
 

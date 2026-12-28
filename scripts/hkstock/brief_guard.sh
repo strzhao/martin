@@ -14,7 +14,7 @@
 #   exit 0 + 末行以 BRIEF_PAYLOAD: 开头 = 交易日且就绪（载荷含日期/holdings 概要/建卡指令）
 #   exit 1                              = 失败（数据源失败 / holdings 缺失或校验不过；
 #                                         stderr 给明确原因，并追加失败记录行到 guard-fail.log）
-# 失败账本：hkstock-data/logs/guard-fail.log，行格式 `<日期> <原因>`（skip 分支零副作用不留痕）
+# 失败账本：$DATA_ROOT/logs/guard-fail.log，行格式 `<日期> <原因>`（skip 分支零副作用不留痕）
 # 测试钩子：HKSTOCK_GUARD_FAIL_SOURCE=1 注入数据源失败（跳到闸③失败）
 # 取数源说明（2026-09-08 实测）：探活与取数走 akshare sina 族接口——本机对 push2.eastmoney.com
 #   行情族实测空回复（多轮双路验证），*_em 实时行情族禁用；
@@ -23,10 +23,12 @@
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-HOLDINGS_DEFAULT="$REPO_ROOT/hkstock-data/holdings.yaml"
+# 数据根 2026-12-28 迁出仓外（仓内 gitignore 目录随工作区清理丢过两次：12-10、12-27）；仓内 hkstock-data 只是指向它的 symlink
+DATA_ROOT="${HKSTOCK_DATA_DIR:-$HOME/.hermes/hkstock-data}"
+HOLDINGS_DEFAULT="$DATA_ROOT/holdings.yaml"
 VENV_PY="/Users/stringzhao/workspace/quant-futures/.venv/bin/python"
 PROBE_TIMEOUT=45
-FAIL_LOG_DIR="$REPO_ROOT/hkstock-data/logs"
+FAIL_LOG_DIR="$DATA_ROOT/logs"
 FAIL_LOG="$FAIL_LOG_DIR/guard-fail.log"
 
 TARGET_DATE="$(date +%F)"
@@ -122,7 +124,7 @@ PY
 )" || fail "数据源探活失败（akshare sina ${PROBE_TIMEOUT}s 内无有效 A 股快照）"
 
 # --- 全部通过 → 派单载荷（末行 BRIEF_PAYLOAD: 开头；概要零金额零成本） ---
-summary="$(python3 - "$TARGET_DATE" "$HOLDINGS" <<'PY'
+summary="$(python3 - "$TARGET_DATE" "$HOLDINGS" "$DATA_ROOT/briefs" <<'PY'
 import json, sys, yaml
 with open(sys.argv[2], encoding="utf-8") as fh:
     data = yaml.safe_load(fh)
@@ -137,8 +139,7 @@ payload = {
     },
     "probe": "ok",
     "skill": "/Users/stringzhao/.hermes/profiles/hkstock/skills/morning-brief/SKILL.md",
-    "brief_path": "/Users/stringzhao/workspace/martin/hkstock-data/briefs/"
-    + sys.argv[1] + "-brief.md",
+    "brief_path": sys.argv[3].rstrip("/") + "/" + sys.argv[1] + "-brief.md",
     "instruction": "按 SKILL.md 产出 C4 四段盘前简报并落盘 brief_path；期货日报摘要段按 SKILL.md "
                    "执行 daily_report.py 摘要+固定小节「风险预警」，全段失败则 kanban_block 不产空简报",
 }

@@ -9,7 +9,7 @@ description: 为用户执行个性化的 A 股、港股、ETF 与场外公募研
 
 ## 默认上下文
 
-数据根：`DATA_DIR="${HKSTOCK_DATA_DIR:-/Users/stringzhao/workspace/martin/hkstock-data}"`。
+数据根：`DATA_DIR="${HKSTOCK_DATA_DIR:-/Users/stringzhao/.hermes/hkstock-data}"`（2026-12-28 迁出 martin 仓——仓内 gitignore 目录随工作区清理丢过两次；`$REPO/hkstock-data` 只是指向它的 symlink）。
 
 每次先建立当前语境：
 

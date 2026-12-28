@@ -124,7 +124,7 @@ hermes kanban tail <task_id>   # 观察到终态
 ### 7.1 hkstock 域登记（2026-09-08 立项落地）
 
 - **形态**：单真 profile `hkstock`（理财专家：A股/港股/基金/期货的盘前简报、持仓问答与结构化市场信号；只做信息与信号，不做任何交易执行），**不设 hkstock-cc**（用户裁定 cc lane 模式对本域不适用）。
-- **数据层**：`martin/hkstock-data/holdings.yaml`（目录整体 gitignore，隐私数据不入库）——worker 读不到/解析失败必须 block 不猜；校验器 `martin/scripts/hkstock/validate_holdings.py`（exit 0=合法 / 1=字段违规 / 2=文件缺失或解析失败）。
+- **数据层**：`~/.hermes/hkstock-data/holdings.yaml`（2026-12-28 从 `martin/hkstock-data/` 迁出：gitignore 目录随工作区清理丢过两次 12-10/12-27；仓内同名路径只是 symlink，隐私数据不入库）——worker 读不到/解析失败必须 block 不猜；校验器 `martin/scripts/hkstock/validate_holdings.py`（exit 0=合法 / 1=字段违规 / 2=文件缺失或解析失败）。
 - **配置**：`~/.hermes/profiles/hkstock/`（SOUL.md 六节闭集；config toolsets = hermes-cli + kanban + terminal；honcho.json aiPeer=hkstock）；派单路由表已登记于 `~/.hermes/SOUL.md`。
 - **待建**：T2 盘前简报 brief_guard.sh、T3 信号落库 signals.jsonl（schema 在 SOUL.md「分析框架」节预留）。
 

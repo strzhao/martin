@@ -92,7 +92,7 @@ contrib 域共建由 **operator** 运营（09-13 晚换座）：operator = **def
 
 **执行规范全文 → [`hermes-lane-protocol.md`](hermes-lane-protocol.md)**（lane 模式协作手册：分工口诀「能写成 SOP 的→真 profile，每次都要重新想的→`<域>-cc` lane」、建卡规范、CC claim 动作流、五条红线、并发安全模型、**新 profile 创建 SOP——后续每个 profile 必须按此落 lane 配置**、contrib 薄适配方案、源码锚点表；09-08 lane 改造：cc lane 模式降级为可选，contrib-cc 先例下线、自动化优先走 coder lane）。核心三条：①CC 路径 = control-plane lane 消费者（assignee=不存在的 profile 名，dispatcher 永不 spawn，停 ready 等 claim——**但此形态已降级为可选，能用真 profile+claude -p 自动化的不落 cc lane**）；②CC 会话**永不跑 `hermes kanban dispatch`/`daemon`**；③产物回流三层 = comment / attach / complete --summary --metadata。
 
-**hkstock v2 数据优先私人研究员（2026-11-14）**：晨报、周六复盘、持仓问答、基金/股票比较、建仓调仓分析、新机会探索 → 看 [`deploy/hkstock/morning-brief/SKILL.md`](deploy/hkstock/morning-brief/SKILL.md)；默认只读真实画像与 `hkstock-data/holdings.yaml`，公开数据按需取，历史 thesis/context/plans 只作研究资料。旧 output-contracts、research_guard、brief_guard、固定 thesis 工作流和指数档位信号已退役；周六只运行 `93c0f3842f1c` 一次组合复盘。
+**hkstock v2 数据优先私人研究员（2026-11-14）**：晨报、周六复盘、持仓问答、基金/股票比较、建仓调仓分析、新机会探索 → 看 [`deploy/hkstock/morning-brief/SKILL.md`](deploy/hkstock/morning-brief/SKILL.md)；默认只读真实画像与 `~/.hermes/hkstock-data/holdings.yaml`（2026-12-28 迁出仓外，仓内同名路径只是 symlink），公开数据按需取，历史 thesis/context/plans 只作研究资料。旧 output-contracts、research_guard、brief_guard、固定 thesis 工作流和指数档位信号已退役；周六只运行 `93c0f3842f1c` 一次组合复盘。
 
 **外部作者/视频召回（2026-11-27，仅按需兜底）**：公司披露与产业原文仍有缺口、需要研报或产业视频定位线索时 → 看 [`deploy/hkstock/morning-brief/references/external-analysis.md`](deploy/hkstock/morning-brief/references/external-analysis.md)；未回原始资料复核的作者数字不入事实层，不新增 cron 或默认推送。
 
