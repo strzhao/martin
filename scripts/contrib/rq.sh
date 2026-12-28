@@ -244,23 +244,25 @@ cmd_set() {
 
 # ---------------- amend（非状态字段修正，白名单 + 留痕） ----------------
 cmd_amend() {
-  local id="" disp="" pr="" note=""
+  local id="" disp="" pr="" note="" score=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --disposition) disp="$2"; shift 2 ;;
       --pr) pr="$2"; shift 2 ;;
       --note) note="$2"; shift 2 ;;
+      --score) score="$2"; shift 2 ;;
       *)
         if [[ -z "$id" ]]; then id="$1"; shift; else die "amend 未知参数: $1"; fi ;;
     esac
   done
-  [[ -n "$id" ]] || die "amend 用法: rq.sh amend <id> [--disposition D] [--pr N] [--note N]"
-  [[ -n "$disp" || -n "$pr" ]] || die "amend 至少要给一个待改字段（--disposition/--pr）"
+  [[ -n "$id" ]] || die "amend 用法: rq.sh amend <id> [--disposition D] [--pr N] [--score S] [--note N]"
+  [[ -n "$disp" || -n "$pr" || -n "$score" ]] || die "amend 至少要给一个待改字段（--disposition/--pr/--score）"
   if [[ -n "$disp" ]]; then
     case "$disp" in own-PR|review-evidence|probe-salvage|release-gate) ;; *) die "disposition 必须是 own-PR|review-evidence|probe-salvage|release-gate" ;; esac
   fi
   if [[ -n "$pr" ]]; then [[ "$pr" =~ ^[0-9]+$ ]] || die "pr 必须是数字"; fi
-  assert_no_secret "$disp|$pr|$note"
+  if [[ -n "$score" ]]; then [[ "$score" =~ ^[0-9]+$ ]] && (( score >= 0 && score <= 15 )) || die "score 必须是 0-15 整数"; fi
+  assert_no_secret "$disp|$pr|$score|$note"
   ensure_files
   acquire_lock
 
@@ -272,10 +274,12 @@ cmd_amend() {
   local desc=""
   [[ -n "$disp" ]] && desc="disposition→$disp"
   [[ -n "$pr" ]] && desc="${desc:+$desc; }pr→$pr"
-  jq --arg id "$id" --arg disp "$disp" --arg pr "$pr" --arg ts "$ts" --arg note "$note" --arg desc "$desc" '
+  [[ -n "$score" ]] && desc="${desc:+$desc; }score=$score (deep-check actual writeback)"
+  jq --arg id "$id" --arg disp "$disp" --arg pr "$pr" --arg score "$score" --arg ts "$ts" --arg note "$note" --arg desc "$desc" '
     .items |= map(if .id == $id then
       (if $disp != "" then .disposition = $disp else . end)
       | (if $pr != "" then .pr = ($pr | tonumber) else . end)
+      | (if $score != "" then .score = ($score | tonumber) else . end)
       | .history += [{ts: $ts, event: "amend", note: ($desc + (if $note == "" then "" else "（" + $note + "）" end))}]
       else . end) | .updated = $ts' "$QUEUE" > "$QUEUE.tmp" && mv "$QUEUE.tmp" "$QUEUE"
   echo "$id amended: $desc"
