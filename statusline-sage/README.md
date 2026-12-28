@@ -2,7 +2,7 @@
 
 > Sage 色彩体系的 Claude Code / Antigravity CLI 状态栏 —— 路径压缩 · git/worktree · 订阅限额（Claude Code：GLM / Kimi 自动识别；Antigravity：原生 `.quota` 零网络渲染）· 套餐识别 · 上下文用量 · 会话标识。
 
-一个用 [stringzhao.life/colors](https://stringzhao.life/colors) 色彩体系重写的 Claude Code & Antigravity CLI `statusLine` 脚本。纯 bash（兼容 macOS 自带 bash 3.2），零运行时依赖（仅需系统自带的 `jq` / `git` / `curl`），自带订阅限额的本地缓存与后台刷新，**绝不阻塞输入**。
+一个用 [stringzhao.life/colors](https://stringzhao.life/colors) 色彩体系重写的 Claude Code & Antigravity CLI `statusLine` 脚本。bash 主实现兼容 macOS 自带 bash 3.2，另附 Claude Code node 镜像 `statusline.mjs`；运行时仅需系统自带的 `jq` / `git` / `curl`（node 镜像需 `node`），自带订阅限额的本地缓存与后台刷新，**绝不阻塞输入**。
 
 ---
 
@@ -16,7 +16,8 @@
 worktree：        ⎇ feat-x ⌥wt-name │ · martin │ GLM 5h:6% wk:80% max │ ctx 45%
 非 git 目录：     · tmp │ GLM 5h:6% wk:80% max │ glm-5.2[1m] │ ctx 5%
 高峰期（14-18点）：⎇ main │ · martin │ GLM 5h:6% wk:80% max ×3 │ glm-5.2[1m] │ ctx 12%
-Kimi 环境：       ⎇ main      │ · martin │ KIMI 5h:18% wk:15% │ k3[1M] │ ctx 12%
+Kimi 新套餐：     ⎇ main      │ · martin │ KIMI 5h:14% mo:67% │ k3.1-pro[1M] │ ctx 12%
+Kimi 旧套餐：     ⎇ main      │ · martin │ KIMI 5h:18% wk:15% │ k3[1M] │ ctx 12%
 套餐识别（cc-switch）：⎇ main │ · martin │ GLM 5h:6% wk:80% │ glm flash echo · glm-5.3[1M] │ ctx 12%
 Antigravity CLI： ⎇ main      │ · martin │ AGY wk:6% │ Pro · Gemini 4 Neon (Medium) │ ctx 14% │ plan
 会话标识（行尾）：⎇ main      │ · martin │ GLM 5h:6% wk:80% max │ glm-5.2[1m] │ ctx 12% │ sid 7049c779-5bd6-4554-b59e-8cec3c56c053
@@ -41,7 +42,7 @@ Antigravity CLI： ⎇ main      │ · martin │ AGY wk:6% │ Pro · Gemini 4
 |------|------|
 | **路径压缩** | 项目名 + worktree 优先。主仓库只显示项目名（`martin`），worktree 额外用 `⌥wt-name` 标注；不再裸露 `/Users/.../long/path` |
 | **git 状态** | 分支 / detached short-hash / dirty 计数 `●N` / ahead-behind `↑N↓N` / **worktree 自动识别**（基于 `--absolute-git-dir` vs `--git-common-dir`） |
-| **订阅限额** | **双 provider 按 `ANTHROPIC_BASE_URL` 主机名显式识别**（`kimi.com`/`moonshot.cn|ai` → Kimi，`bigmodel.cn`/`z.ai` → GLM，**其它端点整段隐藏**）：双窗口 token limit（短周期 `5h` + 长周期 `wk`）+ 套餐等级（GLM `max`/`pro`、Kimi `LEVEL_*`），60s 缓存 + 后台静默刷新；缓存带 provider 标记，切 provider 自动重取 |
+| **订阅限额** | **双 provider 按 `ANTHROPIC_BASE_URL` 主机名显式识别**（`kimi.com`/`moonshot.cn|ai` → Kimi，`bigmodel.cn`/`z.ai` → GLM，**其它端点整段隐藏**）：双窗口 token limit（短周期 `5h` + 长周期 `wk`/`mo`）+ 套餐等级（GLM `max`/`pro`、Kimi `LEVEL_*`），60s 缓存 + 后台静默刷新；缓存带 provider 标记，切 provider 自动重取 |
 | **上下文** | context window 使用百分比，兼容 `used_percentage` / `remaining_percentage` 多版本字段 |
 | **套餐识别** | 读 `~/.cc-switch/cc-switch.db`（**只读**），以当前生效 token 的 sha256 前 8 位指纹匹配 cc-switch 条目名，紧贴模型名渲染「套餐 · 模型」身份簇；同 key 撞车按 `ANTHROPIC_MODEL` 相等 → `is_current` → `sort_index` 消歧；未命中/异常一律隐藏（fail-open）。60s 缓存，切套餐下一次渲染立即生效 |
 | **模型** | 当前模型 `display_name` |
@@ -82,7 +83,14 @@ chmod +x ~/.claude/statusline-sage.sh
 #   "statusLine": { "type": "command", "command": "bash ~/.claude/statusline-sage.sh", "padding": 0 }
 ```
 
-> `~` 在 `settings.json` 的 `command` 里不会被 shell 展开，需写绝对路径，例如 `bash /Users/<you>/.claude/statusline-sage.sh`。`install.sh` 已自动处理。
+Claude Code 若使用 node 镜像，则同步仓内真源并保持 `settings.json` 的 `statusLine.command` 指向它：
+
+```bash
+cp statusline.mjs ~/.claude/statusline.mjs
+#   "statusLine": { "type": "command", "command": "node ~/.claude/statusline.mjs" }
+```
+
+> `~` 在 `settings.json` 的 `command` 里不会被 shell 展开，需写绝对路径，例如 `bash /Users/<you>/.claude/statusline-sage.sh`。`install.sh` 已自动处理 bash 版。
 
 ---
 
@@ -118,7 +126,7 @@ chmod +x ~/.claude/statusline-sage.sh
 
 ## 订阅限额原理（GLM / Kimi）
 
-脚本按 `ANTHROPIC_BASE_URL` 的主机名**显式识别** provider（`kimi.com` / `moonshot.cn|ai` → Kimi，`bigmodel.cn` / `z.ai` → GLM）；**未命中白名单的端点（如 deepseek）→ 限额区整段隐藏**——判定先于一切网络请求（不发注定失败的请求）、不留占位符与分隔符，识别异常同样退化为隐藏（fail-open）。两个 provider 的数据统一收敛为同构缓存 `{ ts, ok, provider, level, tokens: [{p, r}] }`（`p`=用量百分比，`r`=reset 时间），渲染层不感知差异。
+脚本按 `ANTHROPIC_BASE_URL` 的主机名**显式识别** provider（`kimi.com` / `moonshot.cn|ai` → Kimi，`bigmodel.cn` / `z.ai` → GLM）；**未命中白名单的端点（如 deepseek）→ 限额区整段隐藏**——判定先于一切网络请求（不发注定失败的请求）、不留占位符与分隔符，识别异常同样退化为隐藏（fail-open）。两个 provider 的数据统一收敛为同构缓存 `{ ts, ok, provider, level, tokens: [{p, r, k}] }`（`p`=用量百分比，`r`=reset 时间，`k`=窗口标签 `5h`/`wk`/`mo`，旧缓存缺省按 `wk`），渲染层不感知接口差异。
 
 ### GLM Coding Plan
 
@@ -167,26 +175,31 @@ Header: Authorization: Bearer <ANTHROPIC_AUTH_TOKEN>    # 必须 Bearer 前缀�
         Accept: application/json
 ```
 
-**返回数据**（实测节选，2026-07）
+**返回数据**（新套餐实测节选，2026-12）
 
 ```jsonc
-{ "user": { "membership": { "level": "LEVEL_INTERMEDIATE" } },   // 会员等级
-  "usage": { "limit": "100", "used": "15", "remaining": "85",
-             "resetTime": "2026-08-03T08:10:52.328159Z" },        // 周窗口（官方标注 "Weekly limit"）
+{
+  "usage": { "limit": "100", "remaining": "100",
+             "resetTime": "2026-12-31T19:09:16Z" },          // 旧周字段；新套餐可能是空壳
   "limits": [
-    { "window": { "duration": 300, "timeUnit": "TIME_UNIT_MINUTE" },   // 5h 窗口
-      "detail": { "limit": "100", "used": "18", "remaining": "82",
-                  "resetTime": "2026-07-27T18:10:52.328159Z" } }
-  ]
+    { "window": { "duration": 300, "timeUnit": "TIME_UNIT_MINUTE" },
+      "detail": { "limit": "100", "used": "14", "remaining": "86",
+                  "resetTime": "2026-12-28T16:09:16Z" } }
+  ],
+  "usages": {
+    "limit_5h": { "used_ratio": 0.1444, "reset_time": "2026-12-28T16:09:15Z" },
+    "limit_month_total": { "used_ratio": 0.6686, "reset_time": "2027-01-13T19:09:26Z" },
+    "limit_month_code": { "used_ratio": 0.6681, "reset_time": "2027-01-13T19:09:26Z" }
+  }
 }
 ```
 
-与 GLM 的关键差异：
+**解析优先级**（bash / node 一致）：
 
-- **数值是字符串**：`limit`/`used`/`remaining` 需 `tonumber` 后自算百分比（`used*100/limit`）
-- **`used` 兜底**：缺失时用 `limit - remaining`（对齐官方 `_to_usage_row`）
-- **窗口判定**：`limits[]` 中 `window.duration=300` 且 `timeUnit` 含 `MINUTE` → 5h；顶层 `usage` → 周
-- **reset 时间是 ISO8601 字符串**：字典序即时间序，复用 `sort_by(.r)` 升序启发式
+- **5h**：优先 `usages.limit_5h.used_ratio × 100`；缺失或非法时回退 `limits[]` 中 `window.duration=300` 且 `timeUnit` 含 `MINUTE` 的计数窗口。
+- **长周期**：优先 `usages.limit_month_total.used_ratio × 100`，标 `mo`（node 标「月」）；没有月度池才回退顶层 `usage`，标 `wk`（node 标「周」）。因此新套餐旧 `usage` 即使为 `limit=100 / remaining=100`，也不会再误报「周 0%」。
+- **月度总池不是 Code 拆分**：`limit_month_total` 是会员共享月度总量；`limit_month_code` 只是其中 Kimi Code 的用量拆分，不能画成第三条独立额度。
+- **旧计数字段**：`limit`/`used`/`remaining` 为字符串，`used` 缺失时用 `limit - remaining`；`resetTime` / `reset_time` 都是 ISO8601 UTC 字符串，按 reset 时间升序排列。
 
 **缓存策略**（两个 provider 共用，避免每次渲染打 API）
 
@@ -214,7 +227,7 @@ Header: Authorization: Bearer <ANTHROPIC_AUTH_TOKEN>    # 必须 Bearer 前缀�
 
 **「全局当前选中」语义**：statusline 是独立子进程，只能看到全局生效 env——它显示的是 cc-switch **当前全局选中**的套餐。切换套餐后，所有会话（包括旧会话）的状态栏都会立即显示新套餐，可能超前于该会话实际使用的模型——与订阅限额区的既有语义一致。
 
-> `~/.claude/statusline.mjs`（node 全局版）同步支持，形态为镜像的「模型 · 套餐」：模型名天 `Sky`、套餐名苔浅 `Sage`；缓存按 session_id 存 `/tmp/cc-sl-<session_id>.plan`（5min TTL）。会话标识同步镜像：`sid <uuid>` 位于 git 段之后、指标段之前（pri 最低，窄终端最先被裁剪；缓存键仍按 `session_id || conversation_id` 隔离）。node 版另修了终端宽度探测：`COLUMNS` 缺失时实测控制终端 `/dev/tty`（此前恒按 120 列兜底，宽终端下裁剪过度）。
+> `statusline.mjs`（node 镜像）与 bash 真源同仓维护，部署时复制到 `~/.claude/statusline.mjs`；形态为「模型 · 套餐」：模型名天 `Sky`、套餐名苔浅 `Sage`。缓存按 session_id 存 `${TMPDIR:-/tmp}/cc-sl-<session_id>.{quota,plan}`（5min TTL）。会话标识同步镜像：`sid <uuid>` 位于 git 段之后、指标段之前（pri 最低，窄终端最先被裁剪；缓存键仍按 `session_id || conversation_id` 隔离）。node 版另用 `COLUMNS` → `/dev/tty` 实测终端宽度，headless 回落 120 列。
 
 ---
 

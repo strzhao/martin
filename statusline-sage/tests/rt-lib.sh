@@ -17,9 +17,10 @@ set -u
 RT_ORIG_PATH="$PATH"
 RT_TMPDIR="${TMPDIR:-/tmp}"
 
-# 被测脚本（编排器绑定；只执行不读）
-SAGE_SH="${RT_SAGE_SH:-/Users/stringzhao/workspace/martin/statusline-sage/statusline-sage.sh}"
-MJS="${RT_MJS:-/Users/stringzhao/.claude/statusline.mjs}"
+# 被测脚本（默认同仓源码；编排器可用环境变量覆盖；只执行不读）
+RT_ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SAGE_SH="${RT_SAGE_SH:-$RT_ROOT_DIR/statusline-sage.sh}"
+MJS="${RT_MJS:-$RT_ROOT_DIR/statusline.mjs}"
 
 # artifact 落点（编排器绑定 = $TASK_DIR/artifacts/）
 ARTIFACTS="${RT_ARTIFACTS:-/Users/stringzhao/workspace/martin/.autopilot/runtime/requirements/20260927-开始实现/artifacts}"
