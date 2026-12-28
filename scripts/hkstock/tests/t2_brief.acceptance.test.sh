@@ -18,8 +18,9 @@
 set -u
 
 MARTIN_ROOT="${MARTIN_ROOT:-/Users/stringzhao/workspace/martin}"
-BRIEFS_DIR="$MARTIN_ROOT/hkstock-data/briefs"
-HOLDINGS_PATH="${HKSTOCK_HOLDINGS:-$MARTIN_ROOT/hkstock-data/holdings.yaml}"
+DATA_ROOT="${HKSTOCK_DATA_DIR:-$HOME/.hermes/hkstock-data}"; export DATA_ROOT  # 数据根 2026-12-28 迁出仓外，仓内 hkstock-data 只是 symlink
+BRIEFS_DIR="$DATA_ROOT/briefs"
+HOLDINGS_PATH="${HKSTOCK_HOLDINGS:-$DATA_ROOT/holdings.yaml}"
 SKILL_PATH="${HKSTOCK_SKILL:-$HOME/.hermes/profiles/hkstock/skills/morning-brief/SKILL.md}"
 
 FAIL_COUNT=0

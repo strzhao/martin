@@ -19,9 +19,10 @@
 set -u
 
 MARTIN_ROOT="${MARTIN_ROOT:-/Users/stringzhao/workspace/martin}"
+DATA_ROOT="${HKSTOCK_DATA_DIR:-$HOME/.hermes/hkstock-data}"; export DATA_ROOT  # 数据根 2026-12-28 迁出仓外，仓内 hkstock-data 只是 symlink
 GUARD="$MARTIN_ROOT/scripts/hkstock/brief_guard.sh"
-BRIEFS_DIR="$MARTIN_ROOT/hkstock-data/briefs"
-FAIL_LOG="$MARTIN_ROOT/hkstock-data/logs/guard-fail.log"
+BRIEFS_DIR="$DATA_ROOT/briefs"
+FAIL_LOG="$DATA_ROOT/logs/guard-fail.log"
 HOLIDAY_DATE="2026-09-12"      # 周六（date -j 实证），非交易日注入
 TRADING_DATE="2026-09-08"      # 周二（date -j 实证），确定性交易日注入
 

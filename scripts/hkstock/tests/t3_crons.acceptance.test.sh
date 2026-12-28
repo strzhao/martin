@@ -12,10 +12,11 @@
 set -u
 
 MARTIN_ROOT="${MARTIN_ROOT:-/Users/stringzhao/workspace/martin}"
+DATA_ROOT="${HKSTOCK_DATA_DIR:-$HOME/.hermes/hkstock-data}"; export DATA_ROOT  # 数据根 2026-12-28 迁出仓外，仓内 hkstock-data 只是 symlink
 HERMES_ROOT="${HERMES_HOME:-$HOME/.hermes}"
 JOBS_JSON="$HERMES_ROOT/cron/jobs.json"
 SOUL_FILE="$HERMES_ROOT/SOUL.md"
-HOLDINGS_FILE="$MARTIN_ROOT/hkstock-data/holdings.yaml"
+HOLDINGS_FILE="$DATA_ROOT/holdings.yaml"
 REVIEW_CRON="hkstock-signal-review"
 BRIEF_CRON="hkstock-morning-brief"
 
@@ -124,7 +125,7 @@ fi
 if [[ ! -f "$HOLDINGS_FILE" ]]; then
   fail "14.P3" "持仓文件不存在，无从校验: $HOLDINGS_FILE"
 else
-  rel_path="hkstock-data/holdings.yaml"
+  rel_path="hkstock-data"
   if git -C "$MARTIN_ROOT" ls-files --error-unmatch "$rel_path" > /dev/null 2>&1; then
     fail "14.P3" "持仓文件已被 git 跟踪: ${rel_path}（红线：持仓不入 git）"
   else

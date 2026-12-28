@@ -25,7 +25,9 @@ ENUM_DIRECTION = {"bullish", "bearish", "neutral"}
 ENUM_HORIZON = {"intraday", "swing", "position"}
 HORIZON_MAP = {"intraday": 1, "swing": 5, "position": 20}
 MKTD = "/Users/stringzhao/.local/bin/mktd"
-DEFAULT_LOG = "/Users/stringzhao/workspace/martin/hkstock-data/logs/signal-review-invalid.log"
+# 数据根 2026-12-28 迁出 martin 仓：仓内 gitignore 目录随工作区清理丢过两次（12-10、12-27）
+DATA_ROOT = os.environ.get("HKSTOCK_DATA_DIR", os.path.expanduser("~/.hermes/hkstock-data"))
+DEFAULT_LOG = os.path.join(DATA_ROOT, "logs", "signal-review-invalid.log")
 WHITELIST_SYMBOL = None  # mktd 取数仅按信号内 symbol 调用 daily
 
 

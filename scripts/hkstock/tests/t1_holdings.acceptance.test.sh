@@ -2,7 +2,7 @@
 # t1_holdings.acceptance.test.sh — hkstock 持仓文件与校验器契约验收（红队，黑盒）
 # 覆盖谓词：3.P1 / 3.P2 / 3.P3 / 3.P4
 # 依据：设计文档「C1 holdings 契约」+「隐私契约」+「validate_holdings.py CLI 契约」
-#   - git check-ignore -v hkstock-data/holdings.yaml exit 0（martin 仓内）
+#   - git check-ignore -v hkstock-data exit 0（martin 仓内）
 #   - holdings.yaml 合法 YAML ∧ accounts 键存在
 #   - martin git 追踪文件中 hkstock-data 引用零命中（negate 不入库）
 #   - validator：合法 exit 0 + stdout 含 valid；非法 exit != 0 + stderr 非空；缺文件 exit 2
@@ -12,7 +12,8 @@
 set -u
 
 MARTIN_ROOT="${MARTIN_ROOT:-/Users/stringzhao/workspace/martin}"
-HOLDINGS="$MARTIN_ROOT/hkstock-data/holdings.yaml"
+DATA_ROOT="${HKSTOCK_DATA_DIR:-$HOME/.hermes/hkstock-data}"; export DATA_ROOT  # 数据根 2026-12-28 迁出仓外，仓内 hkstock-data 只是 symlink
+HOLDINGS="$DATA_ROOT/holdings.yaml"
 VALIDATOR="$MARTIN_ROOT/scripts/hkstock/validate_holdings.py"
 TMPDIR_T1="$(mktemp -d /tmp/t1-hkstock-accept.XXXXXX)"
 trap 'rm -rf "$TMPDIR_T1"' EXIT
@@ -30,8 +31,8 @@ pass() {
 
 echo "== t1_holdings: holdings 契约 + 校验器契约 + 隐私契约验收 =="
 
-# --- 3.P1: git check-ignore -v hkstock-data/holdings.yaml exit == 0 ---
-ci_out="$(git -C "$MARTIN_ROOT" check-ignore -v hkstock-data/holdings.yaml 2>&1)"
+# --- 3.P1: git check-ignore -v hkstock-data exit == 0 ---
+ci_out="$(git -C "$MARTIN_ROOT" check-ignore -v hkstock-data 2>&1)"
 ci_rc=$?
 if [[ $ci_rc -eq 0 ]]; then
   pass "3.P1"

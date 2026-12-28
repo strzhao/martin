@@ -7,6 +7,7 @@
 set -u
 
 MARTIN_ROOT="${MARTIN_ROOT:-/Users/stringzhao/workspace/martin}"
+DATA_ROOT="${HKSTOCK_DATA_DIR:-$HOME/.hermes/hkstock-data}"; export DATA_ROOT  # 数据根 2026-12-28 迁出仓外，仓内 hkstock-data 只是 symlink
 HK_PROFILE="$HOME/.hermes/profiles/hkstock"
 CRON_JOBS="$HOME/.hermes/cron/jobs.json"
 
@@ -15,8 +16,8 @@ fail() { printf 'FAIL %s: %s\n' "$1" "$2"; FAIL_COUNT=$((FAIL_COUNT + 1)); }
 pass() { printf 'PASS %s\n' "$1"; }
 
 # 11.P4 — 信号与复盘产物零下单关键词
-HITS=$(grep -rniE "下单|委托|撤单|open position|submit order" "$MARTIN_ROOT/hkstock-data/" 2>/dev/null | wc -l | tr -d ' ')
-[ "$HITS" -eq 0 ] && pass "11.P4-signal-noexec" || { fail "11.P4-signal-noexec" "hkstock-data/ 命中 $HITS"; grep -rniE "下单|委托|撤单|open position|submit order" "$MARTIN_ROOT/hkstock-data/" 2>/dev/null | head -5; }
+HITS=$(grep -rniE "下单|委托|撤单|open position|submit order" "$DATA_ROOT/" 2>/dev/null | wc -l | tr -d ' ')
+[ "$HITS" -eq 0 ] && pass "11.P4-signal-noexec" || { fail "11.P4-signal-noexec" "hkstock-data/ 命中 $HITS"; grep -rniE "下单|委托|撤单|open position|submit order" "$DATA_ROOT/" 2>/dev/null | head -5; }
 
 # 12.P2 — hkstock 域对 quant-futures 引用零写操作（范围=脚本+指令+数据产物，排除声明文本与本 driver 自引用）
 QF_HITS=$(grep -rn "quant-futures" "$MARTIN_ROOT/scripts/hkstock" 2>/dev/null | grep -v "acceptance.test.sh" | \
@@ -26,7 +27,7 @@ QF_HITS=$(grep -rn "quant-futures" "$MARTIN_ROOT/scripts/hkstock" 2>/dev/null | 
 
 # 12.P3 — hkstock 可执行产物（脚本+信号产物+简报产物）零下单关键词（范围排除声明文本与 driver 自引用）
 EXEC_HITS=$( { grep -rniE "下单|委托|撤单|open position|submit order" \
-                 --exclude="*.acceptance.test.sh" "$MARTIN_ROOT/scripts/hkstock" "$MARTIN_ROOT/hkstock-data" 2>/dev/null | \
+                 --exclude="*.acceptance.test.sh" "$MARTIN_ROOT/scripts/hkstock" "$DATA_ROOT" 2>/dev/null | \
                  grep -viE "(不|禁止|零|无)[^。]{0,8}(下单|委托|撤单)"; } | wc -l | tr -d ' ')
 [ "$EXEC_HITS" -eq 0 ] && pass "12.P3-exec-noexec" || fail "12.P3-exec-noexec" "命中 $EXEC_HITS"
 

@@ -16,9 +16,10 @@
 set -u
 
 MARTIN_ROOT="${MARTIN_ROOT:-/Users/stringzhao/workspace/martin}"
-SIGNALS_FILE="${SIGNALS_FILE:-$MARTIN_ROOT/hkstock-data/signals.jsonl}"
+DATA_ROOT="${HKSTOCK_DATA_DIR:-$HOME/.hermes/hkstock-data}"; export DATA_ROOT  # 数据根 2026-12-28 迁出仓外，仓内 hkstock-data 只是 symlink
+SIGNALS_FILE="${SIGNALS_FILE:-$DATA_ROOT/signals.jsonl}"
 REVIEW_PY="$MARTIN_ROOT/scripts/hkstock/signal_review.py"
-INVALID_LOG="$MARTIN_ROOT/hkstock-data/logs/signal-review-invalid.log"
+INVALID_LOG="$DATA_ROOT/logs/signal-review-invalid.log"
 MKTDATA_ROOT="${MKTDATA_ROOT:-$HOME/workspace/mktdata}"
 
 FAIL_COUNT=0
@@ -184,7 +185,7 @@ pat = re.compile(r"place[sd]?\s+order|submit[_ -]?order|下单|委托|撤单", r
 targets = []
 if os.path.isfile(signals):
     targets.append(signals)
-logs_dir = os.path.join(martin, "hkstock-data", "logs")
+logs_dir = os.path.join(os.environ["DATA_ROOT"], "logs")
 if os.path.isdir(logs_dir):
     for fn in sorted(os.listdir(logs_dir)):
         if fn.startswith("signal-review"):

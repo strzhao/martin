@@ -22,8 +22,9 @@ write-article-workspace/
 # contrib-watch 流水线运行产物（本地产物）
 contrib-data/
 
-# hkstock 理财域数据层（持仓为隐私数据，不入库）
-hkstock-data/
+# hkstock 理财域数据层（持仓为隐私数据，不入库）。2026-12-28 起真身在 ~/.hermes/hkstock-data/，
+# 仓内 hkstock-data 只是指向它的 symlink；不带尾斜杠才能同时匹配 symlink 与目录。
+hkstock-data
 
 # 温故卡 AGC 运营班次运行时产物（日报存档/VOC 累积/静默账；本地运行时数据不入库）
 flashcards-data/
