@@ -1,0 +1,63 @@
+{
+ "src_dir": "/Volumes/stringzhao_主空间/大众点评/2026-12-26_晚餐_山里湾妈妈菜(杭州富阳)_¥人均91",
+ "cache": "/tmp/dn-slw/full",
+ "outputs": [
+  {
+   "name": "01_cover_jiangtuan",
+   "file": "IMG_20261226_182210.heic",
+   "center": [
+    0.5,
+    0.5
+   ],
+   "h": 0.85
+  },
+  {
+   "name": "02_baobaodoufu",
+   "file": "IMG_20261226_181425.heic",
+   "center": [
+    0.5,
+    0.5
+   ],
+   "h": 0.85
+  },
+  {
+   "name": "03_choudoufubao",
+   "file": "IMG_20261226_181448.heic",
+   "center": [
+    0.5,
+    0.5
+   ],
+   "h": 0.85
+  },
+  {
+   "name": "04_samping",
+   "file": "IMG_20261226_181236.heic",
+   "center": [
+    0.5,
+    0.5
+   ],
+   "h": 0.85
+  },
+  {
+   "name": "06_mingdang_env",
+   "file": "IMG_20261226_175305.heic",
+   "center": [
+    0.5,
+    0.5
+   ],
+   "h": 0.85
+  },
+  {
+   "name": "07_storepage",
+   "file": "/Users/stringzhao/workspace/martin/skills/dianping-note/dist/2026-12-30_山里湾妈妈菜/storepage_recheck.jpeg",
+   "box": [
+    0.0,
+    0.205,
+    1.0,
+    0.48
+   ],
+   "enhance": false,
+   "pad": true
+  }
+ ]
+}
