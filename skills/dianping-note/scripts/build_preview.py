@@ -151,7 +151,7 @@ def main():
         shutil.copy(os.path.join(a.dir, "img", f), os.path.join(prev, "img", f))
 
     st = facts["public"]["store"]
-    gb = facts["public"]["groupbuy"]
+    gb = facts["public"].get("groupbuy") or {}  # 单点店无团购，预览相应字段留空
     cover_a = a.cover_a if os.path.exists(os.path.join(a.dir, "img", a.cover_a + ".jpg")) else "01_cover_A"
     gallery = [cover_a] + [g for g in meta["gallery"] if g != cover_a]
     slides = "".join(f'<img src="img/{g}.jpg" alt="">' for g in gallery)

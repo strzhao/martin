@@ -1,0 +1,28 @@
+{
+ "author": "小熊食记",
+ "level": "Lv13",
+ "gallery": [
+  "01_cover_kaoya",
+  "02_haizhe",
+  "03_huajia",
+  "04_bocai",
+  "05_longxia",
+  "06_suozixie",
+  "07_zayu",
+  "08_roubing",
+  "09_suanlatang",
+  "10_yangroutang",
+  "11_shishu",
+  "12_storepage"
+ ],
+ "cover_labels": {
+  "01_cover_kaoya": "北京烤鸭特写（锡纸裹鸭腿可见）"
+ },
+ "store_name": "馨忆坊·江浙菜·品味江南鲜(滨江山泽里店)",
+ "store_rating": "4.8",
+ "store_reviews": "5459条",
+ "store_cuisine": "苏浙菜",
+ "store_rank": "锋味宝藏榜 2026年上榜 · 杭州烤鸭榜第7名（12-29 复核）",
+ "notes_html": "<h4>自查说明（2026-12-29，自主发布线）</h4><li>gate PASS（227字/12图，网感词 warn=榜单名「锋味宝藏榜」本身，重合 39%）。</li><li>角度错位：评价=逐菜叙述；笔记=烤鸭榜第6背书+点单攻略+立减券+实用信息（位置/两段营业时间/包间停车）。</li><li>数字全部有出处：第6名/115人均→店页截图；立减5元→店页优惠区；4号楼4楼→地址；2026→榜单。</li><li>conf&lt;0.6 菜沿用评价里的描述性菜名（菠菜拌花生米/蒸肉饼/砂锅时蔬），不编具体口味。</li><li>待真机复核：榜单与立减券仍在、营业时间未变、店名 POI 精确匹配。</li>",
+ "note_date": "2026-12-29"
+}

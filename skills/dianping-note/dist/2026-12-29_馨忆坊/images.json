@@ -1,0 +1,18 @@
+{
+ "src_dir": "/Volumes/stringzhao_主空间/大众点评/2026-11-19_晚餐_馨忆坊江浙菜(杭州滨江山泽里)_¥人均115",
+ "cache": "/tmp/dn-xinyi/full",
+ "outputs": [
+  {"name": "01_cover_kaoya", "file": "IMG_20261119_192410.heic", "center": [0.42, 0.46], "h": 0.55},
+  {"name": "02_haizhe", "file": "IMG_20261119_185147.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "03_huajia", "file": "IMG_20261119_185158.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "04_bocai", "file": "IMG_20261119_185151_2.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "05_longxia", "file": "IMG_20261119_190256.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "06_suozixie", "file": "IMG_20261119_191445.heic", "center": [0.5, 0.52], "h": 0.9},
+  {"name": "07_zayu", "file": "IMG_20261119_192941.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "08_roubing", "file": "IMG_20261119_192405.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "09_suanlatang", "file": "IMG_20261119_192942.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "10_yangroutang", "file": "IMG_20261119_195414.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "11_shishu", "file": "IMG_20261119_195416.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "12_storepage", "file": "/Users/stringzhao/workspace/martin/skills/dianping-note/dist/2026-12-29_馨忆坊/store_1229_recheck.jpeg", "box": [0.0, 0.245, 1.0, 0.73], "enhance": false, "pad": true}
+ ]
+}
