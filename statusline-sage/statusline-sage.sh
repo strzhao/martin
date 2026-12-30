@@ -10,7 +10,7 @@
 #                  （TOKENS_LIMIT=coding-plan 订阅 / CREDIT_LIMIT=credit 资源包，同构同渲染）；
 #                  高峰期倍率提示（14-18点 ×3，仅 glm-5.2/5-turbo）；
 #                  Kimi（kimi.com / moonshot.cn|ai）→ /coding/v1/usages（Bearer 认证），
-#                  5h 窗口（limits[].window 300min）+ 周窗口（顶层 usage）；
+#                  新套餐 usages ratio pools：5h + 月度共享总池；旧套餐回退 limits[] 5h + 顶层 usage 周窗口；
 #                  未命中的端点（如 deepseek）→ 限额区整段隐藏（不发请求/不留占位）。
 #                  带 60s 缓存 + 后台刷新防阻塞
 #                Antigravity CLI（.product == "antigravity"）：直接消费 stdin JSON 的
@@ -323,17 +323,18 @@ _fetch_quota_sync() {
 
   if [ "$provider" = "kimi" ]; then
     # Kimi for Coding：GET /coding/v1/usages（必须 Bearer 前缀，裸 token 401）
-    # 官方实现参考 kimi-cli src/kimi_cli/ui/shell/usage.py：
-    #   顶层 usage → 周窗口（官方标注 "Weekly limit"）
-    #   limits[] 中 window.duration=300 + timeUnit=MINUTE → 5h 窗口
-    #   数值为字符串；used 缺失时用 limit - remaining 兜底（对齐官方 _to_usage_row）
+    # 新套餐：usages.limit_5h / limit_month_total 的 used_ratio（月度共享总池）；
+    # 旧套餐：limits[] 中 window.duration=300 + timeUnit=MINUTE → 5h，顶层 usage → 周；
+    # 数值为字符串；used 缺失时用 limit - remaining 兜底（对齐官方 _to_usage_row）。
     resp="$(curl -s --max-time "$_timeout" \
       "${domain}/coding/v1/usages" \
       -H "Authorization: Bearer ${ANTHROPIC_AUTH_TOKEN}" \
       -H 'Accept: application/json' 2>/dev/null)" || return 1
     [ -z "$resp" ] && return 1
 
-    # 用 jq 直接构造与 GLM 同构的缓存 JSON（resetTime 为 ISO8601 UTC 字符串，字典序即时间序）
+    # 用 jq 直接构造与 GLM 同构的缓存 JSON（resetTime 为 ISO8601 UTC 字符串，字典序即时间序）。
+    # 新套餐优先读 usages.used_ratio：limit_5h + limit_month_total（月度共享总池）；
+    # 旧套餐回退 limits[] + 顶层 usage（周）。limit_month_code 只是总池拆分，不是独立窗口。
     printf '%s' "$resp" | jq -c --arg ts "$ts" '
       def _num: try tonumber catch null;
       def pct($d):
@@ -344,13 +345,26 @@ _fetch_quota_sync() {
           | ($d.limit|_num) as $l
           | if $u != null and $l != null and $l > 0 then (($u * 100 / $l) | floor) else null end
         end;
+      def ratio_pct($d):
+        if ($d|type) != "object" or $d.used_ratio == null then null
+        else ($d.used_ratio|_num) as $r
+          | if $r != null and $r >= 0 then (($r * 100 + 0.5) | floor) else null end
+        end;
       { ts:   ($ts|tonumber),
         ok:   1,
         provider: "kimi",
         level: (.user.membership.level // null),
-        tokens: ( [ (.limits[]? | select(.window.duration == 300 and ((.window.timeUnit // "") | test("MINUTE")))
-                      | { p: pct(.detail), r: .detail.resetTime }),
-                    ( { p: pct(.usage), r: .usage.resetTime } ) ]
+        tokens: ( [
+                    ( if ratio_pct(.usages.limit_5h) != null
+                      then { p: ratio_pct(.usages.limit_5h), r: .usages.limit_5h.reset_time, k: "5h" }
+                      else (.limits[]? | select(.window.duration == 300 and ((.window.timeUnit // "") | test("MINUTE")))
+                            | { p: pct(.detail), r: .detail.resetTime, k: "5h" })
+                      end ),
+                    ( if ratio_pct(.usages.limit_month_total) != null
+                      then { p: ratio_pct(.usages.limit_month_total), r: .usages.limit_month_total.reset_time, k: "mo" }
+                      else { p: pct(.usage), r: .usage.resetTime, k: "wk" }
+                      end )
+                  ]
                   | map(select(.p != null)) | sort_by(.r) ) }
     ' > "${CACHE_FILE}.tmp" 2>/dev/null && mv -f "${CACHE_FILE}.tmp" "$CACHE_FILE" 2>/dev/null
     return
@@ -395,24 +409,26 @@ _refresh_bg() {
 
 # 从缓存文件渲染限额区到 _glm_part（无可显示数据时返回非 0）
 _render_glm_cache() {
-  # 单次 jq 提取 level / token 数 / 短窗口百分比 / 长窗口百分比 / provider
+  # 单次 jq 提取 level / token 数 / 短窗口百分比 / 长窗口百分比与标签 / provider
   # 逐行输出（勿用 @tsv + IFS=tab read：tab 属 IFS 空白，连续空字段会被塌缩，
   # 中段字段一空就整体左移错位——曾把 provider "glm" 错位进百分比槽渲染出 "GLM glm%"）
-  local _parsed _level _n _short_p _long_p _prov
+  local _parsed _level _n _short_p _long_p _long_k _prov
   _parsed="$(jq -r '
     (.level // ""),
     ((.tokens // []) | length),
     ((.tokens // [{}])[0].p // ""),
     ((.tokens // [{}])[-1].p // ""),
+    ((.tokens // [{}])[-1].k // "wk"),
     (.provider // "glm")
   ' "$CACHE_FILE" 2>/dev/null)" && [ -n "$_parsed" ] || return 1
-  { read -r _level; read -r _n; read -r _short_p; read -r _long_p; read -r _prov; } <<< "$_parsed"
+  { read -r _level; read -r _n; read -r _short_p; read -r _long_p; read -r _long_k; read -r _prov; } <<< "$_parsed"
   # 防御：百分比必须为纯数字（空 / 含非数字 → 视为无数据，回落占位符）
   case "$_short_p" in ''|*[!0-9]*) return 1 ;; esac
+  case "$_long_k" in wk|mo) ;; *) _long_k="wk" ;; esac
   local _label="GLM"; [ "$_prov" = "kimi" ] && _label="KIMI"
   if [ "${_n:-0}" -ge 2 ] 2>/dev/null; then
     case "$_long_p" in ''|*[!0-9]*) return 1 ;; esac
-    _glm_part="$(_smoke)${_label}${c_reset} $(_level_color "$_short_p")5h:${_short_p}%${c_reset} $(_level_color "$_long_p")wk:${_long_p}%${c_reset}"
+    _glm_part="$(_smoke)${_label}${c_reset} $(_level_color "$_short_p")5h:${_short_p}%${c_reset} $(_level_color "$_long_p")${_long_k}:${_long_p}%${c_reset}"
   else
     _glm_part="$(_smoke)${_label}${c_reset} $(_level_color "$_short_p")${_short_p}%${c_reset}"
   fi

@@ -10,7 +10,7 @@ set -u
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SELF_DIR/.." && pwd)"
 SAGE_SH="$ROOT_DIR/statusline-sage.sh"
-MJS="${HOME}/.claude/statusline.mjs"
+MJS="${RT_MJS:-$ROOT_DIR/statusline.mjs}"
 
 TMP_ROOT="$(mktemp -d /tmp/statusline-sid-test.XXXXXX)"
 trap 'rm -rf "$TMP_ROOT"; rm -f "${TMPDIR:-/tmp}"/cc-sl-rt-sid-*.git /tmp/cc-sl-rt-sid-*.git 2>/dev/null' EXIT
