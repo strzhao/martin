@@ -1,0 +1,13 @@
+{
+ "src_dir": "/Volumes/stringzhao_主空间/大众点评/2026-12-24_晚餐_肉大利Pro炭火烧肉(杭州滨江领航城)_¥橙V双人餐158",
+ "cache": "/tmp/dn-rdl/full",
+ "outputs": [
+  {"name": "01_cover_wagyu", "file": "IMG_20261224_194300.heic", "center": [0.5, 0.42], "h": 0.8},
+  {"name": "02_grill_beef", "file": "IMG_20261224_194319.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "03_grill_helper", "file": "IMG_20261224_194856.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "04_done_plate", "file": "IMG_20261224_194531.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "05_tofu_soup", "file": "IMG_20261224_194408.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "06_env", "file": "IMG_20261224_192926.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "07_storepage", "file": "/Users/stringzhao/workspace/martin/skills/dianping-note/dist/2026-12-31_肉大利Pro/storepage_recheck.jpeg", "box": [0.0, 0.205, 1.0, 0.5], "enhance": false, "pad": true}
+ ]
+}
