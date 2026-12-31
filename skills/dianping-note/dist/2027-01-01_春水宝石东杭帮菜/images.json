@@ -1,0 +1,81 @@
+{
+ "src_dir": "/Volumes/stringzhao_主空间/大众点评/2026-12-27_午餐_春水宝石东杭帮菜(杭州保俶路)_¥结账446",
+ "cache": "/tmp/dn-cssb/full",
+ "outputs": [
+  {
+   "name": "01_cover_cuttlefish",
+   "file": "IMG_20261227_124820.heic",
+   "center": [
+    0.5,
+    0.48
+   ],
+   "h": 0.85
+  },
+  {
+   "name": "02_juejue_feichang",
+   "file": "IMG_20261227_125353.heic",
+   "center": [
+    0.5,
+    0.5
+   ],
+   "h": 0.85
+  },
+  {
+   "name": "03_tangcu_lijie",
+   "file": "IMG_20261227_124318.heic",
+   "center": [
+    0.5,
+    0.5
+   ],
+   "h": 0.85
+  },
+  {
+   "name": "04_rice",
+   "file": "IMG_20261227_124657.heic",
+   "center": [
+    0.5,
+    0.5
+   ],
+   "h": 0.85
+  },
+  {
+   "name": "05_open_kitchen",
+   "file": "IMG_20261227_124041.heic",
+   "center": [
+    0.5,
+    0.45
+   ],
+   "h": 0.85
+  },
+  {
+   "name": "06_storefront",
+   "file": "IMG_20261227_123118.heic",
+   "center": [
+    0.5,
+    0.5
+   ],
+   "h": 0.85
+  },
+  {
+   "name": "07_menu_board",
+   "file": "IMG_20261227_123715.heic",
+   "center": [
+    0.5,
+    0.42
+   ],
+   "h": 0.85
+  },
+  {
+   "name": "08_storepage",
+   "file": "/Users/stringzhao/workspace/martin/skills/dianping-note/dist/2027-01-01_春水宝石东杭帮菜/storepage_recheck.jpeg",
+   "box": [
+    0.0,
+    0.3,
+    1.0,
+    0.56
+   ],
+   "enhance": false,
+   "pad": true
+  }
+ ]
+}
