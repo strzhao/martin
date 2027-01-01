@@ -1,0 +1,12 @@
+{
+ "src_dir": "/Volumes/stringzhao_主空间/大众点评/2026-12-26_午餐_馨忆坊江浙菜(杭州滨江山泽里)_¥人均119",
+ "cache": "/tmp/dn-xinyi2/full",
+ "outputs": [
+  {"name": "01_cover_claypot", "file": "IMG_20261226_122304.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "02_niangao", "file": "IMG_20261226_122008.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "03_pork_stirfry", "file": "IMG_20261226_120922.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "04_pumpkin", "file": "IMG_20261226_120919.heic", "center": [0.5, 0.5], "h": 0.85},
+  {"name": "05_parking_qr", "file": "IMG_20261226_125543.heic", "center": [0.5, 0.45], "h": 0.85},
+  {"name": "06_storepage", "file": "/Users/stringzhao/workspace/martin/skills/dianping-note/dist/2027-01-02_馨忆坊二刷/storepage_recheck.jpeg", "box": [0.0, 0.30, 1.0, 0.56], "enhance": false, "pad": true}
+ ]
+}
